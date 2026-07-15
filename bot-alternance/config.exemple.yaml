@@ -1,0 +1,70 @@
+# Configuration du bot alternance data.
+# Copiez ce fichier en config.yaml (le bot le fait tout seul au premier lancement)
+# puis renseignez au minimum lba_jeton.
+
+# Jeton API La bonne alternance (gratuit) :
+# 1. Créez un compte sur https://api.apprentissage.beta.gouv.fr/fr/compte/profil
+# 2. Générez un jeton et collez-le ici entre guillemets.
+lba_jeton: ""
+
+# Villes où chercher (latitude/longitude + rayon en km).
+villes:
+  - nom: Paris
+    latitude: 48.8566
+    longitude: 2.3522
+    rayon_km: 35
+  - nom: Dijon
+    latitude: 47.3220
+    longitude: 5.0415
+    rayon_km: 60
+  - nom: Lyon
+    latitude: 45.7640
+    longitude: 4.8357
+    rayon_km: 35
+
+# Codes ROME des métiers data :
+# M1403 = études et prospectives socio-économiques (data analyst)
+# M1405 = data scientist
+# M1805 = études et développement informatique (data engineer)
+# M1806 = conseil et maîtrise d'ouvrage en SI (business analyst)
+# M1802 = expertise et support en systèmes d'information
+codes_rome: ["M1403", "M1405", "M1805", "M1806", "M1802"]
+
+# Niveau de diplôme visé : null = tous niveaux, "7" = bac+5 uniquement
+# (valeurs possibles : "3" à "7")
+niveau_diplome: null
+
+# Filtre des offres :
+# "strict" = le titre ou la description doit contenir au moins un mot-clé
+# "large"  = garder toutes les offres retournées par les codes ROME
+filtre: strict
+mots_cles:
+  - data
+  - données
+  - analyst
+  - analytics
+  - business intelligence
+  - power bi
+  - dataviz
+  - sql
+  - statisti
+  - big data
+  - machine learning
+  - décisionnel
+
+# Nombre maximum d'entreprises listées dans la section
+# « candidatures spontanées » du RECAP.md quotidien.
+candidatures_spontanees: 10
+
+# Génération du CV adapté et de la lettre de motivation.
+generation:
+  # "manuel" (défaut, gratuit) : écrit un PROMPT_pour_Claude.txt par offre,
+  #           à coller vous-même dans https://claude.ai
+  # "api"    : appelle l'API Anthropic (payant, nécessite cle_anthropic)
+  mode: manuel
+  cle_anthropic: ""
+  modele: claude-haiku-4-5-20251001
+  # Nombre maximum d'offres traitées par run (0 = illimité).
+  # Les offres non traitées ne sont PAS marquées comme vues : elles
+  # reviennent automatiquement au run suivant.
+  max_par_run: 10

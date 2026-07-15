@@ -1,0 +1,14 @@
+# Secrets (jetons API) — ne jamais committer
+config.yaml
+
+# Données personnelles locales produites par le bot
+candidatures/
+deja_vues.json
+suivi_candidatures.csv
+bot.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
