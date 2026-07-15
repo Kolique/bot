@@ -133,6 +133,11 @@ def appeler_lba(ville, config):
             print(f"  [AVERTISSEMENT] Délai dépassé pour {ville['nom']} (tentative {tentative}/3).")
             time.sleep(5)
             continue
+        except requests.exceptions.ProxyError:
+            print(f"  [AVERTISSEMENT] Accès refusé par le proxy réseau pour {ville['nom']}.")
+            print("     Si vous êtes derrière un proxy/pare-feu d'entreprise ou un environnement")
+            print("     restreint, autorisez le domaine api.apprentissage.beta.gouv.fr.")
+            return [], []
         except requests.exceptions.ConnectionError:
             print(f"  [AVERTISSEMENT] Problème réseau pour {ville['nom']} (tentative {tentative}/3).")
             time.sleep(5)
