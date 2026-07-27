@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contact — La Belle Épicerie</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#contenu">Aller au contenu principal</a>
+  <header class="site">
+    <strong>La Belle Épicerie</strong>
+    <nav class="principale" aria-label="Navigation principale">
+      <ul>
+        <li><a href="index.html">Accueil</a></li>
+        <li><a href="produit.html">Nos produits</a></li>
+        <li><a href="aide.html">Aide</a></li>
+        <li><a href="contact.html">Contact</a></li>
+        <li><a href="connexion.html">Mon compte</a></li>
+        <li><a href="panier.html">Panier</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="contenu">
+    <h1>Nous contacter</h1>
+    <p>Les champs marqués en <span class="oblig">rose</span> sont obligatoires.</p>
+    <form action="#" method="post">
+      <label for="nom">Nom</label>
+      <input type="text" id="nom" name="nom">
+
+      <!-- DÉFAUT 11.1 : champ sans étiquette (placeholder seul) -->
+      <input type="email" name="email" placeholder="Votre e-mail">
+
+      <label for="msg">Message</label>
+      <textarea id="msg" name="msg" rows="5"></textarea>
+
+      <p><button type="submit" class="btn">Envoyer</button></p>
+    </form>
+  </main>
+
+  <footer class="site">
+    <nav aria-label="Pied de page">
+      <ul>
+        <li><a href="mentions-legales.html">Mentions légales</a></li>
+        <li><a href="accessibilite.html">Accessibilité</a></li>
+        <li><a href="plan-du-site.html">Plan du site</a></li>
+      </ul>
+    </nav>
+    <p>© 2026 La Belle Épicerie</p>
+  </footer>
+</body>
+</html>

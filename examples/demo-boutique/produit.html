@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Miel de lavande — La Belle Épicerie</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#contenu">Aller au contenu principal</a>
+  <header class="site">
+    <strong>La Belle Épicerie</strong>
+    <nav class="principale" aria-label="Navigation principale">
+      <ul>
+        <li><a href="index.html">Accueil</a></li>
+        <li><a href="produit.html">Nos produits</a></li>
+        <li><a href="aide.html">Aide</a></li>
+        <li><a href="contact.html">Contact</a></li>
+        <li><a href="connexion.html">Mon compte</a></li>
+        <li><a href="panier.html">Panier</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="contenu">
+    <h1>Miel de lavande de Provence</h1>
+    <img src="miel-grand.jpg" alt="Pot de miel de lavande de 250 grammes">
+    <p class="prix" id="prix">8,90 €</p>
+    <p id="prix">Pot de 250 g — récolte artisanale.</p>
+
+    <form action="panier.html" method="post">
+      <!-- DÉFAUT 11.1 : select sans étiquette -->
+      <select name="quantite">
+        <option>1</option><option>2</option><option>3</option>
+      </select>
+      <button type="submit" class="btn">Ajouter au panier</button>
+    </form>
+
+    <h2>Avis clients</h2>
+    <!-- DÉFAUT 2.1 : cadre sans titre -->
+    <iframe src="avis.html" width="600" height="200"></iframe>
+  </main>
+
+  <footer class="site">
+    <nav aria-label="Pied de page">
+      <ul>
+        <li><a href="mentions-legales.html">Mentions légales</a></li>
+        <li><a href="accessibilite.html">Accessibilité</a></li>
+        <li><a href="plan-du-site.html">Plan du site</a></li>
+      </ul>
+    </nav>
+    <p>© 2026 La Belle Épicerie</p>
+  </footer>
+</body>
+</html>

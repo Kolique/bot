@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commande — La Belle Épicerie</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#contenu">Aller au contenu principal</a>
+  <header class="site">
+    <strong>La Belle Épicerie</strong>
+    <nav class="principale" aria-label="Navigation principale">
+      <ul>
+        <li><a href="index.html">Accueil</a></li>
+        <li><a href="produit.html">Nos produits</a></li>
+        <li><a href="aide.html">Aide</a></li>
+        <li><a href="contact.html">Contact</a></li>
+        <li><a href="connexion.html">Mon compte</a></li>
+        <li><a href="panier.html">Panier</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="contenu">
+    <h1>Finaliser votre commande</h1>
+    <form action="#" method="post">
+      <!-- DÉFAUT 11.6 : regroupement de champs sans légende -->
+      <fieldset>
+        <label for="adr">Adresse de livraison</label>
+        <input type="text" id="adr" name="adr" autocomplete="street-address">
+        <label for="cp">Code postal</label>
+        <input type="text" id="cp" name="cp" autocomplete="postal-code">
+        <label for="ville">Ville</label>
+        <input type="text" id="ville" name="ville">
+      </fieldset>
+
+      <label for="paiement">Mode de paiement</label>
+      <select id="paiement" name="paiement">
+        <option>Carte bancaire</option>
+        <option>Virement</option>
+      </select>
+
+      <p>
+        <button type="submit" class="btn">Valider et payer</button>
+      </p>
+    </form>
+  </main>
+
+  <footer class="site">
+    <nav aria-label="Pied de page">
+      <ul>
+        <li><a href="mentions-legales.html">Mentions légales</a></li>
+        <li><a href="accessibilite.html">Accessibilité</a></li>
+        <li><a href="plan-du-site.html">Plan du site</a></li>
+      </ul>
+    </nav>
+    <p>© 2026 La Belle Épicerie</p>
+  </footer>
+</body>
+</html>
