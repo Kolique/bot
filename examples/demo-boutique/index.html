@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>La Belle Épicerie — épicerie fine en ligne</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#contenu">Aller au contenu principal</a>
+  <header class="site">
+    <strong>La Belle Épicerie</strong>
+    <nav class="principale" aria-label="Navigation principale">
+      <ul>
+        <li><a href="index.html">Accueil</a></li>
+        <li><a href="produit.html">Nos produits</a></li>
+        <li><a href="aide.html">Aide</a></li>
+        <li><a href="contact.html">Contact</a></li>
+        <li><a href="connexion.html">Mon compte</a></li>
+        <li><a href="panier.html">Panier</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="contenu">
+    <!-- DÉFAUT 1.1 : image porteuse d'information sans alternative -->
+    <img src="banniere.jpg" width="960" height="200">
+
+    <h1>Bienvenue chez La Belle Épicerie</h1>
+    <p class="promo">Profitez de -20% sur toute la gamme jusqu'à dimanche&nbsp;!</p>
+
+    <!-- DÉFAUT 9.1 : saut de niveau de titre (h1 -> h3) -->
+    <h3>Nos produits phares</h3>
+    <div class="produits">
+      <div class="carte">
+        <img src="miel.jpg" alt="Pot de miel">
+        <h4>Miel de lavande</h4>
+        <p class="prix">8,90 €</p>
+        <!-- DÉFAUT 6.1 : intitulé de lien non explicite -->
+        <a href="produit.html">En savoir plus</a>
+      </div>
+      <div class="carte">
+        <img src="huile.jpg" alt="">
+        <h4>Huile d'olive</h4>
+        <p class="prix">12,50 €</p>
+        <a href="produit.html">En savoir plus</a>
+      </div>
+      <div class="carte">
+        <img src="confiture.jpg">
+        <h4>Confiture de figues</h4>
+        <p class="prix">6,20 €</p>
+        <a href="produit.html">En savoir plus</a>
+      </div>
+    </div>
+
+    <p>Suivez-nous :
+      <!-- DÉFAUT 6.2 : lien image sans intitulé -->
+      <a href="https://exemple.test/fb"><img src="fb.png"></a>
+    </p>
+  </main>
+
+  <footer class="site">
+    <nav aria-label="Pied de page">
+      <ul>
+        <li><a href="mentions-legales.html">Mentions légales</a></li>
+        <li><a href="accessibilite.html">Accessibilité</a></li>
+        <li><a href="plan-du-site.html">Plan du site</a></li>
+        <li><a href="contact.html">Contact</a></li>
+      </ul>
+    </nav>
+    <p>© 2026 La Belle Épicerie</p>
+  </footer>
+</body>
+</html>

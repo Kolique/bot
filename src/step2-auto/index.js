@@ -1,0 +1,191 @@
+// Étape 2 — Tests automatiques par code, page par page.
+// Produit, pour chaque page de l'échantillon et chaque critère RGAA :
+//   applicabilité, verdict automatique (C/NC/ND/NA), source, et preuves (captures).
+import path from 'node:path';
+import { launchBrowser, openPage } from '../utils/browser.js';
+import { log } from '../utils/io.js';
+import { allCriteria, getCriterion, VERDICT, SOURCE } from '../referentiel/index.js';
+import { criteriaForAxeRule } from '../referentiel/mapping-axe.js';
+import { runAxe, domProbe } from './axe-runner.js';
+import { captureHighlighted, captureFull } from './screenshot.js';
+
+const MAX_CAPTURES_PER_CRIT = 3;
+const MAX_CAPTURES_PER_PAGE = 24;
+
+/** Applicabilité d'un critère sur une page, à partir des sondes DOM. */
+function isApplicable(crit, probe) {
+  const topic = crit.topic;
+  // Cas particuliers (applicabilité fine)
+  if (crit.id === '8.1') return true; // doctype toujours attendu
+  if (crit.id === '13.3' || crit.id === '13.4') return probe.documentLinks > 0;
+  if (crit.id === '13.2') return probe.blankLinks > 0;
+  if (crit.id === '9.4') return probe.quotes > 0;
+  const count = probe.applicabilityCounts[String(topic)];
+  if (count === undefined) return true; // pas de sonde => toujours applicable
+  return count > 0;
+}
+
+/** Vérifications techniques ponctuelles (critères sans règle axe dédiée). */
+function customAutoCheck(crit, probe) {
+  switch (crit.id) {
+    case '8.1':
+      return probe.doctype.present
+        ? { status: VERDICT.C }
+        : { status: VERDICT.NC, message: 'Aucun doctype déclaré.' };
+    case '13.1':
+      return probe.metaRefresh
+        ? { status: VERDICT.ND, message: 'Rafraîchissement/redirection automatique détecté (meta refresh) — à vérifier.' }
+        : null;
+    default:
+      return null;
+  }
+}
+
+export async function runAutomatedTests(project, { onlyPageIds } = {}) {
+  const meta = project.meta();
+  const ech = project.echantillon();
+  if (!ech) throw new Error("Échantillon absent : lancez d'abord l'étape 1 puis validez l'échantillon.");
+  const pagesToScan = ech.sample.filter((s) => s.inclus && (!onlyPageIds || onlyPageIds.includes(s.pageId)));
+  if (!pagesToScan.length) throw new Error('Aucune page incluse dans l\'échantillon.');
+
+  const criteria = allCriteria();
+  const browser = await launchBrowser();
+  const findingsPages = [];
+
+  try {
+    for (const s of pagesToScan) {
+      log.info(`Scan ${s.pageId} — ${s.url}`);
+      let ctx;
+      const pageDir = project.pageDir(s.pageId);
+      try {
+        const opened = await openPage(browser, s.url);
+        ctx = opened.context;
+        const page = opened.page;
+
+        const [axe, probe] = await Promise.all([runAxe(page), domProbe(page)]);
+        await captureFull(page, path.join(pageDir, 'full.png'));
+
+        // Regroupe violations/incomplets par critère RGAA.
+        const violByCrit = {};
+        const incByCrit = {};
+        const pushInto = (obj, ids, item) => {
+          for (const id of ids) {
+            if (!obj[id]) obj[id] = [];
+            obj[id].push(item);
+          }
+        };
+        for (const v of axe.violations) pushInto(violByCrit, criteriaForAxeRule(v.id), v);
+        for (const v of axe.incomplete) pushInto(incByCrit, criteriaForAxeRule(v.id), v);
+
+        // Captures des éléments fautifs (preuves), avec quotas.
+        let captureCount = 0;
+        const evidenceCache = {}; // critId -> [evidence]
+        for (const [critId, viols] of Object.entries(violByCrit)) {
+          const evidence = [];
+          let perCrit = 0;
+          for (const v of viols) {
+            for (const node of v.nodes) {
+              if (perCrit >= MAX_CAPTURES_PER_CRIT || captureCount >= MAX_CAPTURES_PER_PAGE) break;
+              const fname = `${critId.replace('.', '-')}-${perCrit + 1}.png`;
+              const shot = await captureHighlighted(page, node.target, path.join(pageDir, fname));
+              evidence.push({
+                ruleId: v.id,
+                impact: v.impact,
+                help: v.help,
+                helpUrl: v.helpUrl,
+                selector: (shot && shot.selector) || (Array.isArray(node.target) ? node.target.join(' ') : node.target),
+                html: node.html,
+                failureSummary: node.failureSummary,
+                screenshot: shot ? path.relative(project.dir, shot.path) : null,
+              });
+              perCrit += 1;
+              if (shot) captureCount += 1;
+            }
+          }
+          evidenceCache[critId] = evidence;
+        }
+
+        // Verdict automatique par critère.
+        const critResults = {};
+        for (const crit of criteria) {
+          const m = crit.meta;
+          const applicable = isApplicable(crit, probe);
+          const entry = {
+            applicable,
+            status: VERDICT.ND,
+            source: SOURCE.NONE,
+            auto: { violations: evidenceCache[crit.id] || [], incomplete: (incByCrit[crit.id] || []).map((v) => ({ ruleId: v.id, help: v.help })) },
+            needs: { ai: false, human: false, pass: m.pass },
+            note: null,
+          };
+
+          if (!applicable) {
+            entry.status = VERDICT.NA;
+            entry.source = SOURCE.AUTO;
+            critResults[crit.id] = entry;
+            continue;
+          }
+
+          const custom = customAutoCheck(crit, probe);
+          const hasViol = (violByCrit[crit.id] || []).length > 0;
+          const hasIncomplete = (incByCrit[crit.id] || []).length > 0;
+
+          if (hasViol) {
+            entry.status = VERDICT.NC;
+            entry.source = SOURCE.AUTO;
+          } else if (custom) {
+            entry.status = custom.status;
+            entry.source = SOURCE.AUTO;
+            entry.note = custom.message || null;
+          } else if (m.autoConform && !hasIncomplete && m.auto) {
+            // Critère purement technique, aucun défaut ni doute détecté => conforme.
+            entry.status = VERDICT.C;
+            entry.source = SOURCE.AUTO;
+          } else {
+            // Non tranché par le code : à confier à l'IA et/ou à l'humain.
+            entry.status = VERDICT.ND;
+            entry.source = SOURCE.NONE;
+            if (hasIncomplete) entry.note = 'Résultat automatique incertain (à vérifier).';
+          }
+
+          // Routage aval (même si NC auto, on peut vouloir une confirmation humaine ;
+          // mais pour rester simple et honnête, un NC/C auto est retenu tel quel et
+          // seul un ND déclenche IA/humain).
+          if (entry.status === VERDICT.ND) {
+            entry.needs.ai = m.ai;
+            entry.needs.human = m.human || !m.ai; // si pas d'IA prévue, l'humain tranche
+          }
+          critResults[crit.id] = entry;
+        }
+
+        findingsPages.push({
+          pageId: s.pageId,
+          url: s.url,
+          title: s.title || probe.title,
+          type: s.type || null,
+          gabarit: s.gabarit || null,
+          screenshotFull: path.relative(project.dir, path.join(pageDir, 'full.png')),
+          probe,
+          axeSummary: {
+            violations: axe.violations.length,
+            incomplete: axe.incomplete.length,
+            passes: axe.passes.length,
+          },
+          criteria: critResults,
+        });
+        log.ok(`${s.pageId} : ${axe.violations.length} violation(s) axe, ${captureCount} capture(s)`);
+      } catch (e) {
+        log.err(`${s.pageId} : ${e.message.split('\n')[0]}`);
+      } finally {
+        if (ctx) await ctx.close().catch(() => {});
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+
+  const findings = { scannedAt: meta.createdAt || null, referentiel: 'RGAA 4.1.2', pages: findingsPages };
+  project.saveFindings(findings);
+  project.markStep('2-tests-auto', { pages: findingsPages.length, at: new Date().toISOString() });
+  return findings;
+}

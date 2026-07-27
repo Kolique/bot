@@ -1,0 +1,5 @@
+node_modules/
+audits/
+*.log
+.DS_Store
+_check.mjs

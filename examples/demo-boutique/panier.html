@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Votre panier — La Belle Épicerie</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#contenu">Aller au contenu principal</a>
+  <header class="site">
+    <strong>La Belle Épicerie</strong>
+    <nav class="principale" aria-label="Navigation principale">
+      <ul>
+        <li><a href="index.html">Accueil</a></li>
+        <li><a href="produit.html">Nos produits</a></li>
+        <li><a href="aide.html">Aide</a></li>
+        <li><a href="contact.html">Contact</a></li>
+        <li><a href="connexion.html">Mon compte</a></li>
+        <li><a href="panier.html">Panier</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="contenu">
+    <h1>Votre panier</h1>
+    <!-- DÉFAUT 5.6/5.7 : tableau de données sans en-têtes (th) ni titre -->
+    <table>
+      <tr>
+        <td>Produit</td><td>Quantité</td><td>Prix</td><td></td>
+      </tr>
+      <tr>
+        <td>Miel de lavande</td><td>2</td><td>17,80 €</td>
+        <!-- DÉFAUT 6.2 : lien sans intitulé (icône seule) -->
+        <td><a href="#"><img src="poubelle.png"></a></td>
+      </tr>
+      <tr>
+        <td>Huile d'olive</td><td>1</td><td>12,50 €</td>
+        <td><a href="#"><img src="poubelle.png"></a></td>
+      </tr>
+    </table>
+    <p><a class="btn" href="commande.html">Passer commande</a></p>
+  </main>
+
+  <footer class="site">
+    <nav aria-label="Pied de page">
+      <ul>
+        <li><a href="mentions-legales.html">Mentions légales</a></li>
+        <li><a href="accessibilite.html">Accessibilité</a></li>
+        <li><a href="plan-du-site.html">Plan du site</a></li>
+      </ul>
+    </nav>
+    <p>© 2026 La Belle Épicerie</p>
+  </footer>
+</body>
+</html>

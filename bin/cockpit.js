@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+// Cockpit RGAA — CLI orchestrateur de l'usine d'audit d'accessibilité.
+import { Command } from 'commander';
+import path from 'node:path';
+import { AuditProject } from '../src/audit/project.js';
+import { log, AUDITS_DIR, exists } from '../src/utils/io.js';
+import { crawlSite } from '../src/step1-cartographie/crawler.js';
+import { proposeEchantillon } from '../src/step1-cartographie/echantillon.js';
+import { runAutomatedTests } from '../src/step2-auto/index.js';
+import { runAiJudgments } from '../src/step3-ia/index.js';
+import { generateCockpit } from '../src/step4-cockpit/index.js';
+import { consolidate } from '../src/step5-consolidation/index.js';
+import { generateDeliverables } from '../src/step6-livrables/index.js';
+import { readJSON } from '../src/utils/io.js';
+import { exportGrille } from '../src/step5-consolidation/grille.js';
+
+const program = new Command();
+program.name('cockpit').description('Cockpit RGAA — audit d\'accessibilité assisté par IA (v1 locale)').version('0.1.0');
+
+function openProject(opts) {
+  const p = AuditProject.open(opts.audit);
+  if (!p) {
+    log.err('Aucun projet d\'audit trouvé. Lancez d\'abord : cockpit init <url>');
+    process.exit(1);
+  }
+  return p;
+}
+
+// ---------- Étape 1 : cartographie & échantillon ----------
+program
+  .command('init <url>')
+  .description('Crée un audit, explore le site et propose un échantillon (étape 1)')
+  .option('--max <n>', 'nombre maximum de pages explorées', '40')
+  .action(async (url, opts) => {
+    const nowISO = new Date().toISOString();
+    log.step(1, 'Cartographie & échantillon');
+    const project = AuditProject.create(url, { nowISO });
+    log.info(`Projet : ${path.relative(process.cwd(), project.dir)}`);
+    log.info(`Exploration de ${url} (max ${opts.max} pages)…`);
+    const sitemap = await crawlSite(url, { maxPages: parseInt(opts.max, 10), nowISO });
+    project.saveSitemap(sitemap);
+    log.ok(`${sitemap.pages.length} page(s) explorée(s), ${sitemap.discovered} URL(s) découvertes.`);
+
+    const ech = proposeEchantillon(sitemap);
+    project.saveEchantillon(ech);
+    project.markStep('1-cartographie', { pages: sitemap.pages.length, echantillon: ech.sample.length, at: nowISO });
+    log.title('Échantillon proposé (méthode DINUM)');
+    log.info(`${ech.stats.gabarits} gabarit(s) détecté(s) — ${ech.sample.length} page(s) dans l'échantillon :`);
+    for (const s of ech.sample) log.dim(`• ${s.title || s.url}\n     ${s.url}\n     → ${s.raison}`);
+    if (ech.stats.obligatoiresManquantes.length)
+      log.warn(`Pages obligatoires non trouvées automatiquement : ${ech.stats.obligatoiresManquantes.join(', ')}`);
+    log.title('À VÉRIFIER PAR VOUS');
+    log.info(`Ouvrez et ajustez : ${path.relative(process.cwd(), project.file('echantillon.json'))}`);
+    log.info("Puis lancez :  cockpit scan");
+  });
+
+// ---------- Étape 2 : tests automatiques ----------
+program
+  .command('scan')
+  .description('Exécute les tests automatiques (axe-core + captures) sur l\'échantillon (étape 2)')
+  .option('--audit <dir>', 'dossier ou slug de l\'audit (défaut : le plus récent)')
+  .action(async (opts) => {
+    const project = openProject(opts);
+    log.step(2, 'Tests automatiques par code');
+    const findings = await runAutomatedTests(project);
+    const nc = new Set();
+    let nd = 0;
+    for (const pg of findings.pages)
+      for (const [id, e] of Object.entries(pg.criteria)) {
+        if (e.status === 'NC') nc.add(id);
+        if (e.status === 'ND') nd++;
+      }
+    log.ok(`${findings.pages.length} page(s) scannée(s).`);
+    log.info(`Critères en non-conformité détectée par le code : ${nc.size}`);
+    log.info(`Vérifications restant à faire (IA/humain) : à voir dans le cockpit.`);
+    log.title('SUITE');
+    log.info('Étape 3 (IA)     :  cockpit ia          (nécessite ANTHROPIC_API_KEY)');
+    log.info('Étape 4 (cockpit):  cockpit cockpit     (génère le cockpit humain HTML)');
+    log.info('Consolidation    :  cockpit consolidate');
+  });
+
+// ---------- Étape 3 : jugements IA ----------
+program
+  .command('ia')
+  .description('Jugements par IA (Claude vision) sur les critères de pertinence (étape 3)')
+  .option('--audit <dir>', 'dossier ou slug de l\'audit')
+  .action(async (opts) => {
+    const project = openProject(opts);
+    log.step(3, 'Jugements par IA (vision)');
+    const res = await runAiJudgments(project);
+    if (res.skipped) return;
+    log.ok(`${res.judged} critère(s) jugé(s) par l'IA — ${res.routedHuman} renvoyé(s) en revue humaine (confiance insuffisante).`);
+    log.info('Suite : cockpit cockpit  puis  cockpit consolidate');
+  });
+
+// ---------- Étape 4 : cockpit humain ----------
+program
+  .command('cockpit')
+  .description('Génère le cockpit humain interactif (HTML) — étape 4')
+  .option('--audit <dir>', 'dossier ou slug de l\'audit')
+  .action((opts) => {
+    const project = openProject(opts);
+    log.step(4, 'Cockpit humain');
+    const res = generateCockpit(project);
+    log.ok(`Cockpit généré : ${path.relative(process.cwd(), res.path)}`);
+    log.info(`${res.tasks} vérification(s) à traiter — temps estimé ~${res.estimationMinutes} min.`);
+    log.title('À FAIRE');
+    log.info('1. Ouvrez le fichier cockpit.html dans votre navigateur.');
+    log.info('2. Traitez les cartes (4 passes + vérifications manuelles).');
+    log.info('3. Cliquez « Exporter mes réponses » → enregistrez reponses-humaines.json dans le dossier de l\'audit.');
+    log.info('4. Réintégrez :  cockpit import reponses-humaines.json   puis  cockpit consolidate');
+  });
+
+program
+  .command('import <fichier>')
+  .description('Réintègre les réponses humaines exportées depuis le cockpit')
+  .option('--audit <dir>', 'dossier ou slug de l\'audit')
+  .action((fichier, opts) => {
+    const project = openProject(opts);
+    const data = readJSON(path.resolve(fichier));
+    const reponses = data.reponses || data;
+    project.saveReponsesHumaines({ importedAt: new Date().toISOString(), reponses });
+    log.ok(`${Object.keys(reponses).length} réponse(s) humaine(s) réintégrée(s).`);
+    log.info('Lancez :  cockpit consolidate  pour recalculer le taux.');
+  });
+
+// ---------- Étape 5 : consolidation & grille ----------
+program
+  .command('consolidate')
+  .description('Consolide les verdicts et calcule le taux de conformité (étape 5)')
+  .option('--audit <dir>', 'dossier ou slug de l\'audit')
+  .action(async (opts) => {
+    const project = openProject(opts);
+    log.step(5, 'Consolidation & taux de conformité');
+    const conso = consolidate(project);
+    const grille = await exportGrille(project);
+    log.ok(`Taux de conformité : ${conso.tauxConformite} %${conso.complet ? '' : ' (provisoire)'}`);
+    log.info(`Conformes : ${conso.counts.C} | Non conformes : ${conso.counts.NC} | Non applicables : ${conso.counts.NA} | Non déterminés : ${conso.counts.ND}`);
+    if (conso.avertissement) log.warn(conso.avertissement);
+    log.info(`Grille tableur : ${path.relative(process.cwd(), grille.xlsx)}`);
+    log.info(`Grille CSV     : ${path.relative(process.cwd(), grille.csv)}`);
+  });
+
+// ---------- Étape 6 : livrables ----------
+program
+  .command('livrables')
+  .description('Génère les livrables finaux : rapport, déclaration, plan d\'action, e-mail (étape 6)')
+  .option('--audit <dir>', 'dossier ou slug de l\'audit')
+  .action((opts) => {
+    const project = openProject(opts);
+    log.step(6, 'Livrables finaux');
+    const files = generateDeliverables(project);
+    log.ok('Livrables générés dans le dossier livrables/ :');
+    for (const [k, f] of Object.entries(files)) log.info(`• ${k} : ${path.relative(process.cwd(), f)}`);
+    log.info('Pensez à renseigner vos coordonnées d\'auditeur dans audit.json (champ « auditor »).');
+  });
+
+// ---------- pipeline complet ----------
+program
+  .command('run <url>')
+  .description('Pipeline complet : cartographie → tests → IA → cockpit → consolidation → livrables')
+  .option('--max <n>', 'nombre maximum de pages explorées', '40')
+  .option('--yes', 'ne pas s\'arrêter pour valider l\'échantillon (utilise la proposition automatique)')
+  .action(async (url, opts) => {
+    const nowISO = new Date().toISOString();
+    const project = AuditProject.create(url, { nowISO });
+    log.step(1, 'Cartographie & échantillon');
+    const sitemap = await crawlSite(url, { maxPages: parseInt(opts.max, 10), nowISO });
+    project.saveSitemap(sitemap);
+    const ech = proposeEchantillon(sitemap);
+    project.saveEchantillon(ech);
+    log.ok(`${sitemap.pages.length} pages, ${ech.sample.length} dans l'échantillon.`);
+    if (!opts.yes) {
+      log.warn(`Échantillon proposé dans ${path.relative(process.cwd(), project.file('echantillon.json'))}.`);
+      log.info('Ajustez-le puis relancez chaque étape, ou relancez « run » avec --yes pour tout enchaîner.');
+      return;
+    }
+    log.step(2, 'Tests automatiques');
+    await runAutomatedTests(project);
+    log.step(3, 'Jugements IA');
+    await runAiJudgments(project);
+    log.step(4, 'Cockpit humain');
+    generateCockpit(project);
+    log.step(5, 'Consolidation');
+    const conso = consolidate(project);
+    await exportGrille(project);
+    log.step(6, 'Livrables');
+    generateDeliverables(project);
+    log.ok(`Terminé. Taux ${conso.tauxConformite} %${conso.complet ? '' : ' (provisoire)'}. Dossier : ${path.relative(process.cwd(), project.dir)}`);
+    log.info('Ouvrez cockpit.html pour la revue humaine, puis « import » + « consolidate » + « livrables » pour finaliser.');
+  });
+
+// ---------- statut ----------
+program
+  .command('status')
+  .description('Affiche l\'état de l\'audit courant')
+  .option('--audit <dir>', 'dossier ou slug de l\'audit')
+  .action((opts) => {
+    const project = openProject(opts);
+    const m = project.meta();
+    log.title(`Audit : ${m.slug}`);
+    log.info(`URL : ${m.url}`);
+    log.info(`Dossier : ${project.dir}`);
+    log.info('Étapes réalisées :');
+    for (const [k, v] of Object.entries(m.etapes || {})) log.dim(`• ${k} : ${JSON.stringify(v)}`);
+  });
+
+program.parseAsync(process.argv);
