@@ -9,8 +9,7 @@ import { getCriterion, VERDICT } from '../referentiel/index.js';
 import { captureHighlighted, captureFull } from '../step2-auto/screenshot.js';
 import { extractCandidates, EXTRACTORS } from './extractors.js';
 import { judge, aiMode, estimateCostUSD } from './client.js';
-
-const THRESHOLD = parseFloat(process.env.COCKPIT_AI_THRESHOLD || '0.9');
+import { resolveThreshold, resolveModel } from '../config.js';
 
 /** Compteur de coût en direct : cumule appels + tokens + USD sur l'étape. */
 function makeCostTracker() {
@@ -43,11 +42,12 @@ function pageSnippet(kind, data) {
 
 export async function runAiJudgments(project) {
   const mode = aiMode();
+  const THRESHOLD = resolveThreshold();
   if (mode === 'absent') {
-    log.warn('ANTHROPIC_API_KEY absente : étape IA ignorée. Les critères concernés restent « non déterminés » et passeront en revue humaine (aucun ne sera compté conforme).');
+    log.warn('Aucune clé API (paramètres de l\'interface ou ANTHROPIC_API_KEY) : étape IA ignorée. Les critères concernés restent « non déterminés » et passeront en revue humaine (aucun ne sera compté conforme).');
     return { skipped: true };
   }
-  log.info(`Mode IA : ${mode}${mode === 'mock' ? ' (simulation déterministe)' : ''} — seuil de confiance ${THRESHOLD}`);
+  log.info(`Mode IA : ${mode}${mode === 'mock' ? ' (simulation déterministe)' : ` — modèle ${resolveModel()}`} — seuil de confiance ${THRESHOLD}`);
 
   const findings = project.findings();
   if (!findings) throw new Error("Aucun résultat de tests : lancez d'abord l'étape 2.");

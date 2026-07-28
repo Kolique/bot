@@ -55,6 +55,42 @@ label.chk{font-size:.9rem;user-select:none}
 </header>
 <div class="wrap">
 
+  <div class="card" id="cardSettings">
+    <h2 style="cursor:pointer" id="settingsToggle">⚙️ Paramètres <span class="muted" id="settingsSummary" style="font-weight:normal;font-size:.85rem"></span></h2>
+    <div id="settingsBody" class="hidden">
+      <div class="row" style="margin-bottom:.6rem">
+        <label class="chk" style="flex:1;min-width:260px">Clé API Anthropic
+          <input type="password" id="cfgKey" placeholder="sk-ant-…" style="width:100%;border:1px solid var(--bord);border-radius:6px;padding:.5rem" autocomplete="off">
+        </label>
+        <span class="muted" id="cfgKeyStatus"></span>
+        <button class="btn ghost" id="cfgKeyClear" title="Oublier la clé enregistrée">Effacer la clé</button>
+      </div>
+      <div class="row" style="margin-bottom:.6rem">
+        <label class="chk">Modèle IA
+          <select id="cfgModel" style="display:block;margin-top:.2rem"></select>
+        </label>
+        <label class="chk">Seuil de revue humaine
+          <input type="number" id="cfgThreshold" min="0.5" max="1" step="0.05" style="display:block;width:90px;border:1px solid var(--bord);border-radius:6px;padding:.5rem;margin-top:.2rem">
+        </label>
+        <label class="chk">Pages explorées max (défaut)
+          <input type="number" id="cfgMaxPages" min="3" max="500" style="display:block;width:90px;border:1px solid var(--bord);border-radius:6px;padding:.5rem;margin-top:.2rem">
+        </label>
+      </div>
+      <p style="margin:.6rem 0 .3rem"><strong>Auditeur</strong> <span class="muted">(repris dans tous les livrables signés)</span></p>
+      <div class="row" style="margin-bottom:.6rem">
+        <input type="text" id="cfgNom" placeholder="Nom et prénom" style="border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+        <input type="text" id="cfgOrg" placeholder="Organisme / société" style="border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+        <input type="email" id="cfgEmail" placeholder="E-mail" style="border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+        <input type="text" id="cfgTel" placeholder="Téléphone (optionnel)" style="border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+      </div>
+      <div class="row">
+        <button class="btn" id="cfgSave">💾 Enregistrer les paramètres</button>
+        <span class="muted" id="cfgSaved"></span>
+      </div>
+      <p class="muted" style="margin-bottom:0">La clé est stockée localement dans <code>config.json</code> (jamais versionné). Les variables d'environnement restent prioritaires si présentes.</p>
+    </div>
+  </div>
+
   <div class="card" id="cardNew">
     <h2>Nouvel audit</h2>
     <div class="row">
@@ -86,6 +122,17 @@ label.chk{font-size:.9rem;user-select:none}
   <div class="card hidden" id="cardJob">
     <h2 id="jobTitle">Progression</h2>
     <div class="console" id="jobLog"></div>
+  </div>
+
+  <div class="card hidden" id="cardClient">
+    <h2>Entité auditée (le client)</h2>
+    <p class="muted">Ces informations remplissent la déclaration d'accessibilité, le schéma pluriannuel et le plan d'actions. Les livrables sont regénérés automatiquement à l'enregistrement.</p>
+    <div class="row">
+      <input type="text" id="cliEntite" placeholder="Raison sociale (ex. La Belle Épicerie SARL)" style="flex:1;min-width:240px;border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+      <input type="email" id="cliEmail" placeholder="E-mail de contact accessibilité" style="min-width:220px;border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+      <button class="btn" id="cliSave">💾 Enregistrer</button>
+      <span class="muted" id="cliSaved"></span>
+    </div>
   </div>
 
   <div class="card hidden" id="cardResults">
@@ -129,7 +176,24 @@ function stepDef(){
   ];
 }
 
+let cfgLoaded=false;
+function renderConfig(){
+  const c=S.config; if(!c) return;
+  $('settingsSummary').textContent='— modèle : '+c.model+' · seuil : '+c.threshold+' · clé API : '+(c.hasKey?('✓ '+c.keyHint):'✗ absente');
+  $('cfgKeyStatus').textContent=c.hasKey?('Clé enregistrée ('+c.keyHint+')'):'Aucune clé — l\\'étape IA sera sautée ou simulée.';
+  if(cfgLoaded) return; // ne pas écraser la saisie en cours à chaque poll
+  cfgLoaded=true;
+  if(!c.hasKey) $('settingsBody').classList.remove('hidden'); // premier lancement : panneau ouvert
+  $('cfgModel').innerHTML=(c.modeles||[]).map(m=>'<option value="'+esc(m.id)+'"'+(m.id===c.model?' selected':'')+'>'+esc(m.label)+'</option>').join('');
+  $('cfgThreshold').value=c.threshold;
+  $('cfgMaxPages').value=c.maxPages;
+  $('cfgNom').value=c.auditeur.nom||''; $('cfgOrg').value=c.auditeur.organisme||'';
+  $('cfgEmail').value=c.auditeur.email||''; $('cfgTel').value=c.auditeur.telephone||'';
+  $('maxPages').value=c.maxPages;
+}
+
 function render(){
+  renderConfig();
   const running=S.job&&S.job.state==='running';
   $('btnInit').disabled=running; $('btnInit').innerHTML=running?'<span class="spin"></span> En cours…':'🔍 Explorer le site';
   // sélecteur d'audits existants
@@ -146,8 +210,15 @@ function render(){
   $('cardAudit').classList.toggle('hidden',!a);
   $('cardSample').classList.toggle('hidden',!(a&&a.sample));
   $('cardJob').classList.toggle('hidden',!S.job);
+  $('cardClient').classList.toggle('hidden',!a);
   $('cardResults').classList.toggle('hidden',!(a&&(a.conso||a.cockpit)));
   if(!a){return;}
+
+  // entité auditée (ne pas écraser une saisie en cours)
+  if(document.activeElement!==$('cliEntite')&&document.activeElement!==$('cliEmail')){
+    if(!$('cliEntite').value) $('cliEntite').value=(a.client&&a.client.entite)||'';
+    if(!$('cliEmail').value) $('cliEmail').value=(a.client&&a.client.contactEmail)||'';
+  }
 
   $('auditTitle').textContent='Audit : '+a.url+'  ('+a.slug+')';
   // grille d'étapes
@@ -180,7 +251,9 @@ function render(){
       await api('/api/echantillon',{includes});
     });
     $('btnChain').disabled=running;
-    $('keyInfo').textContent=S.aiKey?'Clé API Claude détectée ✓':'Pas de clé API : cochez « IA simulée » ou l\\'étape IA sera sautée (revue humaine élargie).';
+    $('keyInfo').textContent=S.aiKey
+      ?'Clé API ✓ — modèle : '+(S.config?S.config.model:'')
+      :'Pas de clé API : renseignez-la dans ⚙️ Paramètres, ou cochez « IA simulée ».';
     if(!S.aiKey && !$('mockChk').dataset.touched) $('mockChk').checked=true;
   }
 
@@ -215,6 +288,36 @@ async function runStep(action){
   try{ await api('/api/step',{step:action,mock:$('mockChk').checked}); refresh(); }
   catch(e){ alert(e.message); }
 }
+
+$('settingsToggle').onclick=()=>$('settingsBody').classList.toggle('hidden');
+$('cfgSave').onclick=async()=>{
+  try{
+    const body={
+      model:$('cfgModel').value,
+      threshold:$('cfgThreshold').value,
+      maxPages:$('cfgMaxPages').value,
+      auditeur:{nom:$('cfgNom').value,organisme:$('cfgOrg').value,email:$('cfgEmail').value,telephone:$('cfgTel').value},
+    };
+    if($('cfgKey').value.trim()) body.apiKey=$('cfgKey').value.trim();
+    S.config=await api('/api/config',body);
+    $('cfgKey').value=''; $('cfgSaved').textContent='Enregistré ✓';
+    setTimeout(()=>{$('cfgSaved').textContent='';},2500);
+    cfgLoaded=false; renderConfig();
+  }catch(e){ alert(e.message); }
+};
+$('cfgKeyClear').onclick=async()=>{
+  if(!confirm('Oublier la clé API enregistrée ?'))return;
+  S.config=await api('/api/config',{apiKey:'__CLEAR__'});
+  cfgLoaded=false; renderConfig();
+};
+$('cliSave').onclick=async()=>{
+  try{
+    const r=await api('/api/client',{entite:$('cliEntite').value,contactEmail:$('cliEmail').value});
+    $('cliSaved').textContent=r.livrablesRegeneres?'Enregistré ✓ — livrables regénérés':'Enregistré ✓';
+    setTimeout(()=>{$('cliSaved').textContent='';},3000);
+    refresh();
+  }catch(e){ alert(e.message); }
+};
 
 $('btnInit').onclick=async()=>{
   try{ await api('/api/init',{url:$('siteUrl').value.trim(),max:$('maxPages').value}); refresh(); }

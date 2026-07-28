@@ -3,6 +3,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { AUDITS_DIR, ensureDir, readJSON, writeJSON, exists, slugFromUrl, dateStamp } from '../utils/io.js';
+import { resolveAuditeur } from '../config.js';
 
 export class AuditProject {
   constructor(dir) {
@@ -16,15 +17,20 @@ export class AuditProject {
     ensureDir(dir);
     const p = new AuditProject(dir);
     if (!exists(p.file('audit.json'))) {
+      const conf = resolveAuditeur();
       p.writeMeta({
         url,
         slug,
         createdAt: nowISO || null,
         auditor: auditor || {
-          nom: 'À COMPLÉTER',
-          organisme: 'À COMPLÉTER',
-          email: 'À COMPLÉTER',
+          nom: conf.nom || 'À COMPLÉTER',
+          organisme: conf.organisme || 'À COMPLÉTER',
+          email: conf.email || 'À COMPLÉTER',
+          telephone: conf.telephone || '',
         },
+        // Entité auditée (le client) — utilisée par la déclaration, le schéma
+        // pluriannuel et le plan d'actions. Éditable depuis l'interface.
+        client: { entite: '', contactEmail: '', urlSite: url },
         referentiel: 'RGAA 4.1.2',
         etapes: {},
       });

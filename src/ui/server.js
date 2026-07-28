@@ -16,6 +16,7 @@ import { generateCockpit } from '../step4-cockpit/index.js';
 import { consolidate } from '../step5-consolidation/index.js';
 import { exportGrille } from '../step5-consolidation/grille.js';
 import { generateDeliverables } from '../step6-livrables/index.js';
+import { loadConfig, saveConfig, maskedConfig } from '../config.js';
 import { renderDashboard } from './page.js';
 
 const ANSI_RE = /\x1b\[[0-9;]*m/g;
@@ -108,8 +109,10 @@ function serveAuditFile(res, urlPath) {
 // ---- construction de l'état renvoyé au tableau de bord ----
 function stateSnapshot() {
   const p = project();
+  const conf = maskedConfig();
   const state = {
-    aiKey: !!process.env.ANTHROPIC_API_KEY,
+    aiKey: conf.hasKey,
+    config: conf,
     job: job ? { name: job.name, state: job.state, log: job.log.slice(-60), error: job.error || null } : null,
     audit: null,
   };
@@ -130,6 +133,7 @@ function stateSnapshot() {
   state.audit = {
     slug: meta.slug,
     url: meta.url,
+    client: meta.client || { entite: '', contactEmail: '' },
     etapes: meta.etapes || {},
     sample: ech ? ech.sample : null,
     sampleStats: ech ? ech.stats : null,
@@ -172,6 +176,34 @@ async function handle(req, res) {
     if (route === 'GET /api/state') return json(res, 200, stateSnapshot());
     if (route === 'GET /api/audits') return json(res, 200, { audits: listAudits() });
 
+    if (route === 'GET /api/config') return json(res, 200, maskedConfig());
+    if (route === 'POST /api/config') {
+      const body = await readBody(req);
+      saveConfig(body);
+      return json(res, 200, maskedConfig());
+    }
+
+    // Infos de l'entité auditée (le client) — utilisées par les documents légaux.
+    if (route === 'POST /api/client') {
+      const body = await readBody(req);
+      const p = project();
+      if (!p) return json(res, 404, { error: 'Aucun audit.' });
+      const meta = p.meta();
+      meta.client = {
+        ...(meta.client || {}),
+        entite: typeof body.entite === 'string' ? body.entite.trim() : (meta.client || {}).entite || '',
+        contactEmail: typeof body.contactEmail === 'string' ? body.contactEmail.trim() : (meta.client || {}).contactEmail || '',
+      };
+      p.writeMeta(meta);
+      // Regénère les livrables si la consolidation existe déjà.
+      let regen = false;
+      if (p.consolidation()) {
+        generateDeliverables(p);
+        regen = true;
+      }
+      return json(res, 200, { ok: true, livrablesRegeneres: regen });
+    }
+
     if (route === 'POST /api/select') {
       const { slug } = await readBody(req);
       if (!exists(path.join(AUDITS_DIR, slug, 'audit.json')))
@@ -189,7 +221,7 @@ async function handle(req, res) {
       currentSlug = proj.meta().slug;
       startJob('Étape 1 — Cartographie & échantillon', async () => {
         console.log(`Exploration de ${siteUrl}…`);
-        const sitemap = await crawlSite(siteUrl, { maxPages: parseInt(max, 10) || 40, nowISO });
+        const sitemap = await crawlSite(siteUrl, { maxPages: parseInt(max, 10) || loadConfig().maxPages || 40, nowISO });
         proj.saveSitemap(sitemap);
         const ech = proposeEchantillon(sitemap);
         proj.saveEchantillon(ech);

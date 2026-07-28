@@ -152,7 +152,7 @@ program
     const files = generateDeliverables(project);
     log.ok('Livrables générés dans le dossier livrables/ :');
     for (const [k, f] of Object.entries(files)) log.info(`• ${k} : ${path.relative(process.cwd(), f)}`);
-    log.info('Pensez à renseigner vos coordonnées d\'auditeur dans audit.json (champ « auditor »).');
+    log.info('Auditeur et entité auditée : configurables depuis l\'interface (npm start → ⚙️ Paramètres / Entité auditée).');
   });
 
 // ---------- pipeline complet ----------

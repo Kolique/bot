@@ -3,3 +3,4 @@ audits/
 *.log
 .DS_Store
 _check.mjs
+config.json

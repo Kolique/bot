@@ -48,21 +48,26 @@ export async function exportGrille(project) {
     s.addRow([`${t.topic}. ${t.nom}`, t.C, t.NC, t.NA, t.ND, t.taux === null ? '—' : `${t.taux} %`]);
   }
 
-  // --- Feuille grille détaillée ---
+  // --- Feuille grille détaillée (avec commentaires de l'auditeur) ---
   const g = wb.addWorksheet("Grille d'audit");
   g.columns = [
     { header: 'Thématique', key: 'them', width: 22 },
     { header: 'Critère', key: 'id', width: 9 },
-    { header: 'Intitulé', key: 'titre', width: 70 },
+    { header: 'Intitulé', key: 'titre', width: 60 },
     { header: 'Statut', key: 'statut', width: 16 },
-    { header: 'Évalué par', key: 'sources', width: 20 },
-    { header: 'Pages non conformes', key: 'pagesNC', width: 22 },
+    { header: 'Évalué par', key: 'sources', width: 18 },
+    { header: 'Pages non conformes', key: 'pagesNC', width: 20 },
+    { header: 'Commentaires', key: 'comm', width: 55 },
   ];
   g.getRow(1).font = { bold: true };
   g.views = [{ state: 'frozen', ySplit: 1 }];
   const rows = [];
   for (const crit of criteria) {
     const c = conso.criteres[crit.id];
+    const commentaires = (c.pages || [])
+      .filter((p) => p.note)
+      .map((p) => `${p.pageId} : ${p.note}`)
+      .join('\n');
     const row = g.addRow({
       them: `${crit.topic}. ${crit.topicName}`,
       id: crit.id,
@@ -70,6 +75,7 @@ export async function exportGrille(project) {
       statut: STATUT_LABEL[c.status],
       sources: (c.sources || []).join(', ') || '—',
       pagesNC: (c.pagesNC || []).join(', ') || '',
+      comm: commentaires,
     });
     row.getCell('statut').fill = {
       type: 'pattern',
@@ -77,7 +83,43 @@ export async function exportGrille(project) {
       fgColor: { argb: STATUT_COLOR[c.status] },
     };
     row.getCell('titre').alignment = { wrapText: true, vertical: 'top' };
-    rows.push([crit.topic + '. ' + crit.topicName, crit.id, crit.title, STATUT_LABEL[c.status], (c.sources || []).join(' ') || '-', (c.pagesNC || []).join(' ')]);
+    row.getCell('comm').alignment = { wrapText: true, vertical: 'top' };
+    rows.push([crit.topic + '. ' + crit.topicName, crit.id, crit.title, STATUT_LABEL[c.status], (c.sources || []).join(' ') || '-', (c.pagesNC || []).join(' '), commentaires.replace(/\n/g, ' | ')]);
+  }
+
+  // --- Feuille « Détail par page » : les 106 critères évalués page par page ---
+  const findings = project.findings();
+  const pages = findings ? findings.pages : [];
+  const d = wb.addWorksheet('Détail par page');
+  d.columns = [
+    { header: 'Critère', key: 'id', width: 9 },
+    { header: 'Intitulé', key: 'titre', width: 55 },
+    ...pages.map((p) => ({ header: p.pageId, key: p.pageId, width: 8 })),
+  ];
+  d.getRow(1).font = { bold: true };
+  d.views = [{ state: 'frozen', xSplit: 2, ySplit: 2 }];
+  // Ligne 2 : titres des pages (pour savoir à quoi correspond p001…)
+  const titleRow = d.addRow({
+    id: '',
+    titre: 'Page auditée →',
+    ...Object.fromEntries(pages.map((p) => [p.pageId, (p.title || p.url).slice(0, 30)])),
+  });
+  titleRow.font = { italic: true, size: 8 };
+  for (const crit of criteria) {
+    const c = conso.criteres[crit.id];
+    const byPage = Object.fromEntries((c.pages || []).map((p) => [p.pageId, p.status]));
+    const row = d.addRow({
+      id: crit.id,
+      titre: crit.title,
+      ...Object.fromEntries(pages.map((p) => [p.pageId, byPage[p.pageId] || ''])),
+    });
+    row.getCell('titre').alignment = { wrapText: true, vertical: 'top' };
+    for (const p of pages) {
+      const cell = row.getCell(p.pageId);
+      if (byPage[p.pageId])
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: STATUT_COLOR[byPage[p.pageId]] } };
+      cell.alignment = { horizontal: 'center' };
+    }
   }
 
   const xlsxPath = path.join(outDir, 'grille-audit-rgaa.xlsx');
@@ -86,7 +128,7 @@ export async function exportGrille(project) {
   // CSV (compatibilité tableur universelle)
   const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
   const csv = [
-    ['Thematique', 'Critere', 'Intitule', 'Statut', 'Evalue par', 'Pages non conformes'].map(esc).join(';'),
+    ['Thematique', 'Critere', 'Intitule', 'Statut', 'Evalue par', 'Pages non conformes', 'Commentaires'].map(esc).join(';'),
     ...rows.map((r) => r.map(esc).join(';')),
   ].join('\n');
   const csvPath = path.join(outDir, 'grille-audit-rgaa.csv');

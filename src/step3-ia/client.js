@@ -7,8 +7,7 @@
 // par défaut). Un mode mock (COCKPIT_AI_MOCK=1) permet de tester le flux hors-ligne.
 import fs from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
-
-const MODEL = process.env.COCKPIT_AI_MODEL || 'claude-sonnet-5';
+import { resolveApiKey, resolveModel } from '../config.js';
 
 // Tarifs API en dollars par million de tokens (entrée / sortie), pour le
 // compteur de coût. Mis à jour à la main : vérifier platform.claude.com/pricing.
@@ -51,18 +50,23 @@ const VERDICT_TOOL = {
 };
 
 export function aiAvailable() {
-  return !!process.env.ANTHROPIC_API_KEY || process.env.COCKPIT_AI_MOCK === '1';
+  return !!resolveApiKey() || process.env.COCKPIT_AI_MOCK === '1';
 }
 
 export function aiMode() {
   if (process.env.COCKPIT_AI_MOCK === '1') return 'mock';
-  if (process.env.ANTHROPIC_API_KEY) return 'live';
+  if (resolveApiKey()) return 'live';
   return 'absent';
 }
 
 let _client = null;
+let _clientKey = null;
 function client() {
-  if (!_client) _client = new Anthropic();
+  const key = resolveApiKey();
+  if (!_client || _clientKey !== key) {
+    _client = new Anthropic({ apiKey: key });
+    _clientKey = key;
+  }
   return _client;
 }
 
@@ -99,6 +103,7 @@ function mockJudge({ critId, question, snippet }) {
  */
 export async function judge(task) {
   if (aiMode() === 'mock') return mockJudge(task);
+  const MODEL = resolveModel();
 
   const content = [];
   if (task.imagePath && fs.existsSync(task.imagePath)) {
