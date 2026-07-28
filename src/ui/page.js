@@ -155,6 +155,12 @@ label.chk{font-size:.9rem;user-select:none}
     </p>
     <p style="margin:.8rem 0 .2rem"><strong>3. Livrables :</strong></p>
     <div id="livLinks"></div>
+    <p style="margin:1rem 0 .2rem"><strong>Options :</strong></p>
+    <div class="row">
+      <button class="btn ghost" id="btnPdf" title="Convertit tous les livrables HTML en PDF A4">📑 Exporter en PDF</button>
+      <button class="btn ghost" id="btnCorrectifs" title="Offre « audit + correction » : correctifs de code générés par IA (livrable séparé)">🛠 Correctifs de code (IA) — option</button>
+      <span id="compareZone" class="row" style="gap:.4rem"></span>
+    </div>
   </div>
 
   </div><!-- /viewAudits -->
@@ -353,7 +359,19 @@ function render(){
     $('cockpitLink').href='/audit/'+encodeURIComponent(a.slug)+'/cockpit.html';
     $('cockpitInfo').textContent=(a.cockpitTasks?a.cockpitTasks+' vérification(s) à traiter':'')+(a.reponses?' · '+a.reponses+' réponse(s) déjà réimportée(s)':'');
   }
-  $('livLinks').innerHTML=(a.livrables||[]).map(f=>'<a class="oklink" target="_blank" href="/audit/'+encodeURIComponent(a.slug)+'/livrables/'+encodeURIComponent(f)+'">📄 '+esc(f)+'</a>').join('')||'<span class="muted">Pas encore générés (étape 6).</span>';
+  $('livLinks').innerHTML=(a.livrables||[]).map(f=>'<a class="oklink" target="_blank" href="/audit/'+encodeURIComponent(a.slug)+'/livrables/'+encodeURIComponent(f)+'">'+(f.endsWith('.pdf')?'📕':'📄')+' '+esc(f)+'</a>').join('')||'<span class="muted">Pas encore générés (étape 6).</span>';
+  $('btnPdf').disabled=running; $('btnCorrectifs').disabled=running;
+  // contre-audit : proposé si un autre audit consolidé du même site existe
+  const cz=$('compareZone');
+  if((a.comparables||[]).length){
+    if(!cz.dataset.built||cz.dataset.slug!==a.slug){
+      cz.dataset.built='1'; cz.dataset.slug=a.slug;
+      cz.innerHTML='<select id="compareSel">'+a.comparables.map(c=>'<option value="'+esc(c.slug)+'">'+esc((c.createdAt||'').slice(0,10))+' — '+c.taux+' %</option>').join('')+'</select>'+
+        '<button class="btn ghost" id="btnCompare">🔁 Contre-audit (comparer)</button>';
+      $('btnCompare').onclick=()=>runStepExtra('compare',{refSlug:$('compareSel').value});
+    }
+    const bc=$('btnCompare'); if(bc) bc.disabled=running;
+  } else { cz.innerHTML='<span class="muted">Contre-audit : disponible dès qu\\'un second audit du même site sera consolidé.</span>'; cz.dataset.built=''; }
 
   // notification fin de job
   if(busyWas&&!running&&S.job){ document.title=(S.job.state==='done'?'✓ ':'✗ ')+'Cockpit RGAA'; }
@@ -364,6 +382,15 @@ async function runStep(action){
   try{ await api('/api/step',{step:action,mock:$('mockChk').checked}); refresh(); }
   catch(e){ alert(e.message); }
 }
+async function runStepExtra(action,extra){
+  try{ await api('/api/step',{step:action,mock:$('mockChk').checked,...extra}); refresh(); }
+  catch(e){ alert(e.message); }
+}
+$('btnPdf').onclick=()=>runStep('pdf');
+$('btnCorrectifs').onclick=()=>{
+  if(confirm("Générer les correctifs de code par IA ?\\n\\nC'est l'option « audit + correction » : un livrable séparé (correctifs-techniques.html) avec le code avant/après pour chaque non-conformité. Nécessite une clé API (ou le mode simulé)."))
+    runStep('correctifs');
+};
 
 $('settingsToggle').onclick=()=>$('settingsBody').classList.toggle('hidden');
 $('cfgSave').onclick=async()=>{

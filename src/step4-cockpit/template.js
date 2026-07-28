@@ -43,6 +43,8 @@ header.top .sub{opacity:.9;font-size:.9rem}
 .explain ul{margin:.3rem 0 .6rem;padding-left:1.2rem}
 .glossaire{background:#fff;border:1px solid var(--bord);border-radius:6px;padding:.5rem .8rem;margin:.3rem 0}
 .card{padding:1rem;border-top:1px solid var(--bord)}
+.card.kfocus{outline:3px solid var(--vert2);outline-offset:-3px;background:#fbfdfb}
+.kbd{background:#eef1ee;border:1px solid #cfd4cf;border-bottom-width:2px;border-radius:4px;padding:0 .35rem;font-family:monospace;font-size:.8rem}
 .card .meta{font-size:.85rem;color:#555;margin-bottom:.4rem}
 .card .instr{margin:.4rem 0}
 .shots{display:flex;gap:.6rem;flex-wrap:wrap;margin:.5rem 0}
@@ -89,7 +91,10 @@ header.top .sub{opacity:.9;font-size:.9rem}
 </div>
 
 <div class="toolbar">
-  <span class="note-hint">Vos réponses sont enregistrées automatiquement dans ce navigateur.</span>
+  <span class="note-hint">Vos réponses sont enregistrées automatiquement dans ce navigateur.
+    Raccourcis : <span class="kbd">↓</span>/<span class="kbd">↑</span> naviguer ·
+    <span class="kbd">C</span> conforme · <span class="kbd">N</span> non conforme ·
+    <span class="kbd">A</span> non applicable · <span class="kbd">E</span> expliquer</span>
   <button class="btn" id="exportBtn">⬇️ Exporter mes réponses (JSON)</button>
   <button class="btn ghost" id="importBtn">⬆️ Importer</button>
   <input type="file" id="importFile" accept="application/json" hidden>
@@ -256,6 +261,47 @@ document.getElementById('importFile').onchange=(e)=>{
   reader.readAsText(f);
 };
 document.getElementById('resetBtn').onclick=()=>{ if(confirm('Effacer toutes vos réponses ?')){ answers={}; save(); renderContent(); } };
+
+// ---------- raccourcis clavier ----------
+// ↓/↑ (ou J/K) : naviguer entre les cartes · C / N / A : verdict (puis carte
+// suivante) · E : explication du critère de la carte courante.
+let kIndex = -1;
+function kCards(){ return [...document.querySelectorAll('#content .card')]; }
+function kFocus(i){
+  const cards = kCards(); if(!cards.length) return;
+  kIndex = Math.max(0, Math.min(cards.length-1, i));
+  cards.forEach(c=>c.classList.remove('kfocus'));
+  const el = cards[kIndex];
+  el.classList.add('kfocus');
+  el.scrollIntoView({block:'center', behavior:'smooth'});
+}
+function kVerdict(val){
+  const cards = kCards(); if(kIndex<0||!cards[kIndex]) return;
+  const radio = cards[kIndex].querySelector('input[type=radio][value="'+val+'"]');
+  if(radio){ radio.checked = true; radio.dispatchEvent(new Event('change')); }
+  kFocus(kIndex+1);
+}
+document.addEventListener('keydown', (ev)=>{
+  const tag = (document.activeElement && document.activeElement.tagName) || '';
+  if(['TEXTAREA','INPUT','SELECT'].includes(tag)){
+    if(ev.key==='Escape') document.activeElement.blur();
+    return; // ne pas intercepter la saisie
+  }
+  if(ev.metaKey||ev.ctrlKey||ev.altKey) return;
+  const k = ev.key.toLowerCase();
+  if(k==='arrowdown'||k==='j'){ ev.preventDefault(); kFocus(kIndex+1); }
+  else if(k==='arrowup'||k==='k'){ ev.preventDefault(); kFocus(kIndex-1); }
+  else if(k==='c'){ ev.preventDefault(); kVerdict('C'); }
+  else if(k==='n'){ ev.preventDefault(); kVerdict('NC'); }
+  else if(k==='a'){ ev.preventDefault(); kVerdict('NA'); }
+  else if(k==='e'){
+    ev.preventDefault();
+    const cards=kCards(); if(kIndex<0||!cards[kIndex]) return;
+    const group = cards[kIndex].closest('.group');
+    const btn = group && group.querySelector('[data-explain]');
+    if(btn) btn.click();
+  }
+});
 
 renderTabs(); renderContent(); updateProgress();
 </script>

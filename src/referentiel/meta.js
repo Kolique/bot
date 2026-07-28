@@ -124,7 +124,7 @@ export const CRITERIA_META = {
 
   // ===== 8. Éléments obligatoires =====
   '8.1': { auto: true, autoConform: true, task: "Présence et validité du doctype vérifiées automatiquement." },
-  '8.2': { auto: true, human: true, pass: 'manuel', task: "Vérifier la validité du code source vis-à-vis du type de document (validateur W3C). Le code ne détecte ici que les ID dupliqués — la validation complète reste à confirmer." },
+  '8.2': { auto: true, autoConform: false, pass: 'manuel', task: "Validité du code source vérifiée automatiquement (html-validate : imbrication des balises, attributs dupliqués, identifiants uniques — les tests officiels du critère). Vérification manuelle uniquement si le résultat est indéterminé." },
   '8.3': { auto: true, autoConform: true, task: "Présence de la langue par défaut (attribut lang) vérifiée automatiquement." },
   '8.4': { auto: true, autoConform: true, task: "Validité du code de langue par défaut vérifiée automatiquement." },
   '8.5': { auto: true, autoConform: true, task: "Présence d'un titre de page vérifiée automatiquement." },

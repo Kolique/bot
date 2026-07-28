@@ -7,6 +7,7 @@ import { log } from '../utils/io.js';
 import { allCriteria, getCriterion, VERDICT, SOURCE } from '../referentiel/index.js';
 import { criteriaForAxeRule, rulesForCriterion } from '../referentiel/mapping-axe.js';
 import { runAxe, domProbe } from './axe-runner.js';
+import { validateHtml } from './w3c.js';
 import { captureHighlighted, captureFull } from './screenshot.js';
 
 const MAX_CAPTURES_PER_CRIT = 3;
@@ -26,12 +27,34 @@ function isApplicable(crit, probe) {
 }
 
 /** Vérifications techniques ponctuelles (critères sans règle axe dédiée). */
-function customAutoCheck(crit, probe) {
+function customAutoCheck(crit, probe, extra) {
   switch (crit.id) {
     case '8.1':
       return probe.doctype.present
         ? { status: VERDICT.C }
         : { status: VERDICT.NC, message: 'Aucun doctype déclaré.' };
+    case '8.2': {
+      // Validation locale (html-validate) des tests officiels du critère :
+      // balisage bien fermé/imbriqué, attributs non dupliqués, IDs uniques.
+      const w3c = extra && extra.w3c;
+      if (!w3c || w3c.errors === null) return null; // validateur indisponible => ND
+      if (w3c.errors.length === 0)
+        return { status: VERDICT.C, message: 'Code source validé (html-validate : imbrication, attributs, identifiants).' };
+      const detail = w3c.errors.slice(0, 5).map((e) => `l.${e.line} ${e.message}`).join(' · ');
+      return {
+        status: VERDICT.NC,
+        message: `${w3c.errors.length} erreur(s) de validité du code source. Ex. : ${detail}`,
+        evidence: w3c.errors.slice(0, 10).map((e) => ({
+          ruleId: 'html-validate:' + e.ruleId,
+          impact: 'moderate',
+          help: e.message,
+          selector: e.selector || `ligne ${e.line}, colonne ${e.column}`,
+          html: '',
+          failureSummary: `Ligne ${e.line} : ${e.message}`,
+          screenshot: null,
+        })),
+      };
+    }
     case '13.1':
       return probe.metaRefresh
         ? { status: VERDICT.ND, message: 'Rafraîchissement/redirection automatique détecté (meta refresh) — à vérifier.' }
@@ -62,7 +85,11 @@ export async function runAutomatedTests(project, { onlyPageIds } = {}) {
         ctx = opened.context;
         const page = opened.page;
 
-        const [axe, probe] = await Promise.all([runAxe(page), domProbe(page)]);
+        const [axe, probe, w3c] = await Promise.all([
+          runAxe(page),
+          domProbe(page),
+          page.content().then(validateHtml),
+        ]);
         await captureFull(page, path.join(pageDir, 'full.png'));
 
         // Preuves positives : règles axe réellement évaluées avec succès,
@@ -131,16 +158,20 @@ export async function runAutomatedTests(project, { onlyPageIds } = {}) {
             continue;
           }
 
-          const custom = customAutoCheck(crit, probe);
+          const custom = customAutoCheck(crit, probe, { w3c });
           const hasViol = (violByCrit[crit.id] || []).length > 0;
           const hasIncomplete = (incByCrit[crit.id] || []).length > 0;
 
-          if (hasViol) {
+          if (hasViol || (custom && custom.status === VERDICT.NC)) {
             entry.status = VERDICT.NC;
             entry.source = SOURCE.AUTO;
+            if (custom) {
+              entry.note = custom.message || null;
+              if (custom.evidence) entry.auto.violations.push(...custom.evidence);
+            }
           } else if (custom) {
             entry.status = custom.status;
-            entry.source = SOURCE.AUTO;
+            entry.source = custom.status === VERDICT.ND ? SOURCE.NONE : SOURCE.AUTO;
             entry.note = custom.message || null;
           } else if (m.autoConform && !hasIncomplete && m.auto) {
             // Critère purement technique. Règle d'honnêteté : on ne conclut

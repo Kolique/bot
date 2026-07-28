@@ -90,6 +90,21 @@ npx playwright install chromium
    corrections priorisées par sévérité + actions transverses, à publier avec le schéma ;
 7. **E-mail de restitution** (`email-restitution.txt`) — prêt à envoyer au client.
 
+## Options (séparées de l'audit complet)
+
+- `cockpit correctifs` — **offre « audit + correction »** : correctifs de code générés par IA
+  (avant/après + explication) pour chaque non-conformité, dans un livrable séparé
+  (`correctifs-techniques.html`). À faire relire par un développeur.
+- `cockpit compare [refSlug]` — **contre-audit** : compare l'audit courant à un audit antérieur du
+  même site (corrections constatées, non-conformités restantes, régressions) →
+  `rapport-evolution.html`. C'est la brique du monitoring.
+- `cockpit pdf` — exporte tous les livrables en **PDF A4**.
+
+Ces trois options sont aussi des boutons dans l'interface (carte « Résultats »).
+
+**Raccourcis clavier du cockpit de revue** : `↓`/`↑` naviguer · `C` conforme · `N` non conforme ·
+`A` non applicable (et passage à la carte suivante) · `E` explication du critère.
+
 Entre l'étape 4 et la 5, l'auditeur ouvre `cockpit.html`, traite les cartes, exporte ses réponses puis :
 
 ```bash

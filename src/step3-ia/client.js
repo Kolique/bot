@@ -49,6 +49,67 @@ const VERDICT_TOOL = {
   },
 };
 
+const CORRECTIF_TOOL = {
+  name: 'correctif_code',
+  description: "Proposer le code corrigé pour une non-conformité d'accessibilité.",
+  input_schema: {
+    type: 'object',
+    properties: {
+      code_corrige: {
+        type: 'string',
+        description: "L'extrait HTML corrigé, prêt à remplacer l'extrait fautif.",
+      },
+      explication: {
+        type: 'string',
+        description: 'Explication courte (1-3 phrases, français) de la correction et de son effet.',
+      },
+    },
+    required: ['code_corrige', 'explication'],
+  },
+};
+
+/**
+ * Propose un correctif de code pour une non-conformité (extrait HTML fautif).
+ * @param {{critId, critTitle, snippet, failureSummary, remediation}} task
+ */
+export async function suggestFix(task) {
+  if (aiMode() === 'mock') {
+    return {
+      code_corrige: `<!-- CORRECTIF (simulation) : ${task.remediation || 'corriger selon le critère ' + task.critId} -->\n${task.snippet}`,
+      explication: `Correction simulée pour le critère ${task.critId} (mode mock).`,
+      model: 'mock',
+      usage: { input: 0, output: 0 },
+    };
+  }
+  const MODEL = resolveModel();
+  const resp = await client().messages.create({
+    model: MODEL,
+    max_tokens: 900,
+    tools: [CORRECTIF_TOOL],
+    tool_choice: { type: 'tool', name: 'correctif_code' },
+    messages: [{
+      role: 'user',
+      content:
+        `Tu es développeur expert en accessibilité RGAA 4.1.2. Corrige l'extrait HTML suivant, non conforme au critère ${task.critId} : « ${task.critTitle} ».\n\n` +
+        (task.failureSummary ? `Défaut relevé : ${task.failureSummary}\n\n` : '') +
+        (task.remediation ? `Recommandation générale : ${task.remediation}\n\n` : '') +
+        `Extrait fautif :\n\`\`\`html\n${task.snippet}\n\`\`\`\n\n` +
+        `Réponds via l'outil correctif_code : le code corrigé doit rester minimal (même structure, seul le nécessaire change) et directement utilisable. Si une information manque (ex. le texte exact d'une alternative), utilise un libellé plausible entre crochets, ex. alt="[Décrire : contenu de l'image]".`,
+    }],
+  });
+  const toolUse = resp.content.find((b) => b.type === 'tool_use');
+  if (!toolUse) throw new Error('Réponse IA sans correctif structuré.');
+  return {
+    code_corrige: toolUse.input.code_corrige || '',
+    explication: toolUse.input.explication || '',
+    model: MODEL,
+    usage: {
+      input: (resp.usage && resp.usage.input_tokens) || 0,
+      output: (resp.usage && resp.usage.output_tokens) || 0,
+    },
+  };
+}
+
 export function aiAvailable() {
   return !!resolveApiKey() || process.env.COCKPIT_AI_MOCK === '1';
 }

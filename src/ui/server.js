@@ -16,6 +16,9 @@ import { generateCockpit } from '../step4-cockpit/index.js';
 import { consolidate } from '../step5-consolidation/index.js';
 import { exportGrille } from '../step5-consolidation/grille.js';
 import { generateDeliverables } from '../step6-livrables/index.js';
+import { exportPdf } from '../step6-livrables/pdf.js';
+import { generateCorrectifs } from '../step7-correctifs/index.js';
+import { compareAudits, comparableAudits } from '../compare/index.js';
 import { loadConfig, saveConfig, maskedConfig } from '../config.js';
 import {
   listDocs, getDoc, saveDoc, setStatut, deleteDoc, convertToFacture,
@@ -96,6 +99,7 @@ const MIME = {
   '.csv': 'text/csv; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.pdf': 'application/pdf',
 };
 
 /** Sert un fichier d'un dossier d'audit, avec garde anti-traversée. */
@@ -149,6 +153,7 @@ function stateSnapshot() {
       ? { taux: conso.tauxConformite, complet: conso.complet, counts: conso.counts }
       : null,
     livrables: exists(livDir) ? fs.readdirSync(livDir).sort() : [],
+    comparables: conso ? comparableAudits(p) : [],
   };
   return state;
 }
@@ -285,7 +290,7 @@ async function handle(req, res) {
     }
 
     if (route === 'POST /api/step') {
-      const { step, mock } = await readBody(req);
+      const { step, mock, refSlug } = await readBody(req);
       const p = project();
       if (!p) return json(res, 404, { error: "Aucun audit : commencez par l'étape 1." });
 
@@ -316,6 +321,31 @@ async function handle(req, res) {
         livrables: ['Étape 6 — Livrables finaux', async () => {
           generateDeliverables(p);
           console.log('Rapport, déclaration, plan d\'action et e-mail générés.');
+        }],
+        correctifs: ['Option — Correctifs de code (IA)', async () => {
+          const prev = process.env.COCKPIT_AI_MOCK;
+          if (mock) process.env.COCKPIT_AI_MOCK = '1';
+          try {
+            const r = await generateCorrectifs(p);
+            console.log(`${r.fixes} correctif(s) — voir livrables/correctifs-techniques.html`);
+          } finally {
+            if (mock) {
+              if (prev === undefined) delete process.env.COCKPIT_AI_MOCK;
+              else process.env.COCKPIT_AI_MOCK = prev;
+            }
+          }
+        }],
+        pdf: ['Export PDF des livrables', async () => {
+          const files = await exportPdf(p);
+          console.log(`${files.length} PDF générés dans livrables/.`);
+        }],
+        compare: ['Contre-audit — rapport d\'évolution', async () => {
+          if (!refSlug) throw new Error('Audit de référence manquant.');
+          const { evolution } = compareAudits(p, refSlug);
+          const s = evolution.delta > 0 ? '+' : '';
+          console.log(`Taux : ${evolution.reference.taux} % → ${evolution.courant.taux} % (${s}${evolution.delta} pt)`);
+          console.log(`Corrigées : ${evolution.corriges.length} · Restantes : ${evolution.restants.length} · Nouvelles : ${evolution.nouveaux.length}${evolution.regressions.length ? ` (dont ${evolution.regressions.length} régression(s))` : ''}`);
+          console.log('Rapport : livrables/rapport-evolution.html');
         }],
         chain: ['Étapes 2 → 6 enchaînées', async () => {
           const prev = process.env.COCKPIT_AI_MOCK;

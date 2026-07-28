@@ -100,6 +100,33 @@ Aucune base de données, aucun serveur distant : chaque audit est un dossier de 
 
 Raccourci : `cockpit run <url> --yes` enchaîne 1→6. `cockpit status` montre l'état.
 
+### Les options (séparées de l'audit complet)
+
+- **Correctifs de code IA** (`cockpit correctifs`) — l'offre « audit + correction » : pour chaque
+  non-conformité disposant d'un extrait de code, l'IA génère le code corrigé (avant/après +
+  explication) dans un livrable séparé `correctifs-techniques.html`. Ne modifie aucun verdict.
+  Nécessite la clé API (ou mock). Coût suivi comme l'étape 3.
+- **Contre-audit** (`cockpit compare [refSlug]`) — compare l'audit courant à un audit antérieur du
+  même site : évolution du taux, non-conformités corrigées / restantes / nouvelles, régressions
+  signalées. Produit `rapport-evolution.html`. **C'est la brique du monitoring par abonnement**
+  (relancer un audit + compare = un re-scan mensuel).
+- **Export PDF** (`cockpit pdf`) — convertit tous les livrables HTML en PDF A4 via Chromium.
+
+Dans l'interface, ces trois options sont des boutons dans « Résultats & revue humaine » (le
+contre-audit propose la liste des audits antérieurs du même site).
+
+### Raccourcis clavier du cockpit
+
+`↓`/`↑` (ou J/K) naviguer entre les cartes · `C` conforme · `N` non conforme · `A` non applicable
+(puis passage automatique à la carte suivante) · `E` explication du critère · `Échap` sortir d'un
+champ. Inactifs pendant la saisie d'une note.
+
+### Validation du code source (critère 8.2)
+
+Vérifiée automatiquement à l'étape 2 avec html-validate (local) : imbrication des balises,
+attributs dupliqués, identifiants uniques — les tests officiels du critère. Verdict C/NC
+automatique avec les erreurs (ligne + message) en preuve ; ND si le validateur échoue.
+
 ### L'interface graphique (`npm start` → http://127.0.0.1:4321)
 
 Deux onglets :
@@ -191,10 +218,17 @@ Dans le sandbox de dev (Claude Code) : Chromium pré-installé → `CHROMIUM_PAT
 la configuration intégrale par l'interface, le compteur de coût, les 7 livrables, la facturation.
 Branche : `claude/audit-complet-x444sr` sur `Kolique/bot`.
 
+**Décision produit :** le « pré-audit flash » en tant que mode outillé a été **abandonné**
+(décision de l'auditeur, 2026-07-28) — l'offre commerciale à 490 € existe toujours mais sera
+servie avec l'outil standard.
+
+**Fait en plus (2026-07-28) :** contre-audit/comparaison (base du monitoring), correctifs de code
+IA en option séparée, raccourcis clavier du cockpit, validation W3C du 8.2 (html-validate),
+export PDF des livrables.
+
 **Reste à faire côté outil (backlog) :**
-- Pré-audit flash packagé (profil « rapide » : moins de pages, Haiku, rapport allégé) — offre 490 € ;
-- Monitoring/re-scans + alertes — offre abonnement ;
-- Commande `compare` (A/B Haiku vs Sonnet sur un même échantillon vs vérité humaine) ;
+- Automatisation du monitoring (planification des re-scans + alerte e-mail — la brique compare existe) ;
+- A/B de modèles (Haiku vs Sonnet sur un même échantillon vs vérité humaine) ;
 - Export Factur-X (facturation électronique B2B) ;
 - Éventuellement app de bureau (Tauri/Electron) ;
 - À terme : SaaS marque blanche pour agences (le moteur est modulaire pour ça — on n'y est pas).
@@ -204,6 +238,7 @@ Branche : `claude/audit-complet-x444sr` sur `Kolique/bot`.
 l'école), assurance RC pro, devis/contrats types (l'onglet Facturation fournit devis/factures),
 son propre site vitrine (à auditer avec l'outil = démo commerciale).
 
-**Limites connues v1 :** validation W3C complète du 8.2 partielle (IDs dupliqués seulement) ;
-crawl same-origin limité par `--max` ; la majorité des critères RGAA exige de toute façon un humain
-(c'est le rôle du cockpit, pas un défaut) ; facturation V1 non certifiée (suffisant en micro).
+**Limites connues v1 :** crawl same-origin limité par `--max` ; la majorité des critères RGAA
+exige de toute façon un humain (c'est le rôle du cockpit, pas un défaut) ; facturation V1 non
+certifiée (suffisant en micro) ; les correctifs IA doivent être relus par un développeur avant
+mise en production (libellés [À compléter] à remplacer).
