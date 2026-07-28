@@ -3,6 +3,9 @@
 > Document de référence rédigé pour survivre à la perte de l'historique de conversation.
 > Il décrit **le projet business**, **ce que fait l'outil**, **comment il est construit**,
 > **les décisions prises** et **ce qui reste à faire**. Dernière mise à jour : 2026-07-28.
+>
+> **Règle de tenue à jour (voir CLAUDE.md) : toute modification du code, des offres ou des
+> décisions doit mettre à jour ce document dans le même commit.**
 
 ---
 
