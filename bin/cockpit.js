@@ -190,6 +190,18 @@ program
     log.info('Ouvrez cockpit.html pour la revue humaine, puis « import » + « consolidate » + « livrables » pour finaliser.');
   });
 
+// ---------- interface graphique ----------
+program
+  .command('ui')
+  .description('Ouvre l\'interface graphique locale (tableau de bord dans le navigateur)')
+  .option('--port <n>', 'port d\'écoute local', '4321')
+  .option('--no-open', 'ne pas ouvrir le navigateur automatiquement')
+  .action(async (opts) => {
+    const { startUi } = await import('../src/ui/server.js');
+    await startUi({ port: parseInt(opts.port, 10), open: opts.open });
+    // le serveur garde le processus vivant ; Ctrl+C pour quitter
+  });
+
 // ---------- statut ----------
 program
   .command('status')

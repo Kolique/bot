@@ -15,7 +15,29 @@ Node.js + **Playwright** (crawl, captures, DOM) + **axe-core** (tests automatiqu
 (jugements de pertinence en vision) + **ExcelJS** (grille tableur). Cockpit et livrables en HTML/JSON/CSV autonomes.
 Le référentiel provient des **fichiers officiels DINUM** (`data/rgaa-officiel/`), pas d'une reformulation de mémoire.
 
-## Installation
+## Démarrage rapide (interface graphique)
+
+```bash
+npm install
+npx playwright install chromium   # une seule fois
+npm start                         # ouvre le tableau de bord dans votre navigateur
+```
+
+Le tableau de bord (http://127.0.0.1:4321, 100 % local) permet de tout faire à la souris :
+
+1. Collez l'URL du site → **« Explorer le site »** ;
+2. Validez l'échantillon proposé (cases à cocher) ;
+3. **« Lancer l'audit machine (étapes 2 → 6) »** — suivi en direct ;
+4. Ouvrez le **cockpit de revue humaine**, traitez les cartes, exportez vos réponses ;
+5. Réimportez le fichier : taux et livrables se recalculent automatiquement ;
+6. Téléchargez les livrables (rapport, déclaration, plan d'action, e-mail, grille).
+
+Sans clé API Claude, cochez « IA simulée » ou laissez l'étape IA se faire sauter proprement
+(les critères concernés basculent en revue humaine).
+
+La ligne de commande ci-dessous reste disponible pour les scripts et l'automatisation.
+
+## Installation (ligne de commande)
 
 ```bash
 npm install
