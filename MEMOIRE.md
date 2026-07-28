@@ -242,6 +242,12 @@ export PDF des livrables.
 - Éventuellement app de bureau (Tauri/Electron) ;
 - À terme : SaaS marque blanche pour agences (le moteur est modulaire pour ça — on n'y est pas).
 
+**Prospection :** `prospection/liste-prospects.md` recense les secteurs et ~250 organisations
+soumises aux obligations (EAA / art. 47), avec critères légaux, priorités commerciales (★),
+sources pour étendre la base (Pappers/NAF, FEVAD, ACPR, BOAMP…) et méthode de qualification en
+5 minutes (dont le signal n° 1 : absence de déclaration d'accessibilité en pied de page). Règle
+déontologique : ne jamais affirmer une non-conformité sans audit — montrer des faits constatés.
+
 **Reste à faire côté auditeur (hors outil) :** installer sur sa machine, créer la clé API
 (5-10 € de crédit), premier audit d'essai réel, apprendre NVDA/navigation clavier (le cockpit est
 l'école), assurance RC pro, devis/contrats types (l'onglet Facturation fournit devis/factures),
