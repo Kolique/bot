@@ -5,7 +5,7 @@ import path from 'node:path';
 import { launchBrowser, openPage } from '../utils/browser.js';
 import { log } from '../utils/io.js';
 import { allCriteria, getCriterion, VERDICT, SOURCE } from '../referentiel/index.js';
-import { criteriaForAxeRule } from '../referentiel/mapping-axe.js';
+import { criteriaForAxeRule, rulesForCriterion } from '../referentiel/mapping-axe.js';
 import { runAxe, domProbe } from './axe-runner.js';
 import { captureHighlighted, captureFull } from './screenshot.js';
 
@@ -64,6 +64,11 @@ export async function runAutomatedTests(project, { onlyPageIds } = {}) {
 
         const [axe, probe] = await Promise.all([runAxe(page), domProbe(page)]);
         await captureFull(page, path.join(pageDir, 'full.png'));
+
+        // Preuves positives : règles axe réellement évaluées avec succès,
+        // et règles sans aucun élément à évaluer sur cette page.
+        const passedRules = new Set(axe.passes.map((r) => r.id));
+        const inapplicableRules = new Set(axe.inapplicable);
 
         // Regroupe violations/incomplets par critère RGAA.
         const violByCrit = {};
@@ -138,9 +143,24 @@ export async function runAutomatedTests(project, { onlyPageIds } = {}) {
             entry.source = SOURCE.AUTO;
             entry.note = custom.message || null;
           } else if (m.autoConform && !hasIncomplete && m.auto) {
-            // Critère purement technique, aucun défaut ni doute détecté => conforme.
-            entry.status = VERDICT.C;
-            entry.source = SOURCE.AUTO;
+            // Critère purement technique. Règle d'honnêteté : on ne conclut
+            // « conforme » que si axe a RÉELLEMENT évalué des éléments (preuve
+            // positive). Si aucune règle n'avait d'élément à tester => non
+            // applicable. Sinon (règle non exécutée) => non déterminé.
+            const rules = rulesForCriterion(crit.id);
+            const evaluated = rules.some((r) => passedRules.has(r));
+            const nothingToTest = rules.length > 0 && rules.every((r) => inapplicableRules.has(r));
+            if (evaluated) {
+              entry.status = VERDICT.C;
+              entry.source = SOURCE.AUTO;
+            } else if (nothingToTest) {
+              entry.status = VERDICT.NA;
+              entry.source = SOURCE.AUTO;
+              entry.note = 'Aucun élément concerné sur cette page (constat automatique).';
+            } else {
+              entry.status = VERDICT.ND;
+              entry.source = SOURCE.NONE;
+            }
           } else {
             // Non tranché par le code : à confier à l'IA et/ou à l'humain.
             entry.status = VERDICT.ND;
