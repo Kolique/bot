@@ -69,6 +69,7 @@ label.chk{font-size:.9rem;user-select:none}
   <div class="card hidden" id="cardAudit">
     <h2 id="auditTitle">Audit en cours</h2>
     <div class="steps" id="stepsGrid"></div>
+    <p class="muted" id="iaCostLine" style="margin:.7rem 0 0"></p>
   </div>
 
   <div class="card hidden" id="cardSample">
@@ -160,6 +161,13 @@ function render(){
     g.appendChild(div);
   }
   g.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>runStep(b.getAttribute('data-a')));
+
+  // compteur de coût IA (rempli après l'étape 3)
+  const ia=(a.etapes||{})['3-ia'];
+  $('iaCostLine').textContent = (ia&&ia.cout)
+    ? '💰 Coût IA : '+ia.cout.appels+' appel(s) · '+(ia.cout.input+ia.cout.output).toLocaleString('fr-FR')+' tokens · ~'+ia.cout.usd.toFixed(2)+' $'
+      +(ia.mode==='mock'?' (simulation — 0 $)':'')
+    : '';
 
   // échantillon
   if(a.sample){

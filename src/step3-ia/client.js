@@ -10,6 +10,22 @@ import Anthropic from '@anthropic-ai/sdk';
 
 const MODEL = process.env.COCKPIT_AI_MODEL || 'claude-sonnet-5';
 
+// Tarifs API en dollars par million de tokens (entrée / sortie), pour le
+// compteur de coût. Mis à jour à la main : vérifier platform.claude.com/pricing.
+export const PRICING_USD_PER_MTOK = {
+  'claude-sonnet-5': { input: 3, output: 15 },
+  'claude-haiku-4-5': { input: 1, output: 5 },
+  'claude-opus-5': { input: 5, output: 25 },
+  mock: { input: 0, output: 0 },
+};
+
+/** Coût estimé en USD d'un appel (0 si le modèle est inconnu du barème). */
+export function estimateCostUSD(model, inputTokens, outputTokens) {
+  const p = PRICING_USD_PER_MTOK[model];
+  if (!p) return 0;
+  return (inputTokens * p.input + outputTokens * p.output) / 1e6;
+}
+
 const VERDICT_TOOL = {
   name: 'verdict_rgaa',
   description: 'Rendre un verdict de conformité RGAA pour l\'élément analysé.',
@@ -74,7 +90,7 @@ function mockJudge({ critId, question, snippet }) {
     confiance = 0.7;
     justification = 'Alternative textuelle très courte, pertinence douteuse (simulation).';
   }
-  return { verdict, confiance, justification, model: 'mock' };
+  return { verdict, confiance, justification, model: 'mock', usage: { input: 0, output: 0 } };
 }
 
 /**
@@ -118,5 +134,9 @@ export async function judge(task) {
     confiance: typeof out.confiance === 'number' ? out.confiance : 0.5,
     justification: out.justification || '',
     model: MODEL,
+    usage: {
+      input: (resp.usage && resp.usage.input_tokens) || 0,
+      output: (resp.usage && resp.usage.output_tokens) || 0,
+    },
   };
 }

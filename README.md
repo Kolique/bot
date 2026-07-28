@@ -107,9 +107,18 @@ node bin/cockpit.js ia
 Variables utiles :
 
 - `ANTHROPIC_API_KEY` — clé API (sinon l'étape est ignorée proprement et les critères concernés passent en revue humaine).
-- `COCKPIT_AI_MODEL` — modèle vision (défaut `claude-sonnet-5`).
+- `COCKPIT_AI_MODEL` — modèle vision (défaut `claude-sonnet-5` ; `claude-haiku-4-5` pour réduire le coût).
 - `COCKPIT_AI_THRESHOLD` — seuil de confiance de bascule vers l'humain (défaut `0.9`).
 - `COCKPIT_AI_MOCK=1` — jugements simulés déterministes (tests hors-ligne, sans clé).
+
+**Compteur de coût.** L'étape 3 affiche en direct le nombre d'appels, les tokens consommés et le
+coût estimé en dollars (barème dans `src/step3-ia/client.js`). Le total est conservé dans
+`audit.json` et affiché dans le tableau de bord. Ordre de grandeur : ~1 à 1,50 $ par audit de
+10 pages avec le modèle par défaut.
+
+**Facturation.** L'API Anthropic est facturée à l'usage via la [console](https://platform.claude.com),
+indépendamment d'un abonnement Claude / Claude Max (qui couvre le chat et Claude Code, pas les
+appels API de cet outil). Quelques euros de crédit API suffisent pour de nombreux audits.
 
 ## Où vivent les données
 

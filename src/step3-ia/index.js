@@ -8,9 +8,31 @@ import { log } from '../utils/io.js';
 import { getCriterion, VERDICT } from '../referentiel/index.js';
 import { captureHighlighted, captureFull } from '../step2-auto/screenshot.js';
 import { extractCandidates, EXTRACTORS } from './extractors.js';
-import { judge, aiMode } from './client.js';
+import { judge, aiMode, estimateCostUSD } from './client.js';
 
 const THRESHOLD = parseFloat(process.env.COCKPIT_AI_THRESHOLD || '0.9');
+
+/** Compteur de coût en direct : cumule appels + tokens + USD sur l'étape. */
+function makeCostTracker() {
+  const cout = { appels: 0, input: 0, output: 0, usd: 0 };
+  return {
+    cout,
+    track(res) {
+      cout.appels += 1;
+      if (res.usage) {
+        cout.input += res.usage.input;
+        cout.output += res.usage.output;
+        cout.usd += estimateCostUSD(res.model, res.usage.input, res.usage.output);
+      }
+      if (cout.appels % 10 === 0) {
+        log.dim(
+          `… ${cout.appels} appels IA — ${(cout.input + cout.output).toLocaleString('fr-FR')} tokens — ~${cout.usd.toFixed(2)} $`
+        );
+      }
+      return res;
+    },
+  };
+}
 
 function pageSnippet(kind, data) {
   if (kind === 'title') return `<title>${data.title || '(vide)'}</title>`;
@@ -30,6 +52,7 @@ export async function runAiJudgments(project) {
   const findings = project.findings();
   if (!findings) throw new Error("Aucun résultat de tests : lancez d'abord l'étape 2.");
   const browser = await launchBrowser();
+  const tracker = makeCostTracker();
   let judged = 0;
   let routedHuman = 0;
 
@@ -56,10 +79,10 @@ export async function runAiJudgments(project) {
 
           if (cand.scope === 'page') {
             const snippet = pageSnippet(cand.kind, cand.data);
-            const res = await judge({
+            const res = tracker.track(await judge({
               critId, critTitle: crit.title, question: crit.meta.aiQuestion,
               snippet, imagePath: path.join(pageDir, 'full.png'),
-            });
+            }));
             const conf = res.confiance;
             entry.ai = {
               verdict: res.verdict, confidence: conf, justification: res.justification,
@@ -77,11 +100,11 @@ export async function runAiJudgments(project) {
             for (const it of cand.items) {
               const fname = `ia-${critId.replace('.', '-')}-${it.id}.png`;
               const shot = await captureHighlighted(p, `[data-cockpit-id="${it.id}"]`, path.join(pageDir, fname));
-              const res = await judge({
+              const res = tracker.track(await judge({
                 critId, critTitle: crit.title, question: crit.meta.aiQuestion,
                 snippet: it.snippet, context: it.text ? `Texte visible : « ${it.text} »` : null,
                 imagePath: shot ? shot.path : null,
-              });
+              }));
               elements.push({
                 selector: shot ? shot.selector : `[data-cockpit-id="${it.id}"]`,
                 text: it.text, snippet: it.snippet,
@@ -121,6 +144,14 @@ export async function runAiJudgments(project) {
   }
 
   project.saveFindings(findings);
-  project.markStep('3-ia', { mode, judged, routedHuman, at: new Date().toISOString() });
-  return { mode, judged, routedHuman };
+  const cout = {
+    ...tracker.cout,
+    usd: Math.round(tracker.cout.usd * 10000) / 10000,
+  };
+  log.ok(
+    `Coût IA de l'étape : ${cout.appels} appel(s) · ${(cout.input + cout.output).toLocaleString('fr-FR')} tokens · ~${cout.usd.toFixed(2)} $` +
+      (mode === 'mock' ? ' (simulation : 0 $)' : '')
+  );
+  project.markStep('3-ia', { mode, judged, routedHuman, cout, at: new Date().toISOString() });
+  return { mode, judged, routedHuman, cout };
 }
