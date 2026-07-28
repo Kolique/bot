@@ -15,7 +15,33 @@ Node.js + **Playwright** (crawl, captures, DOM) + **axe-core** (tests automatiqu
 (jugements de pertinence en vision) + **ExcelJS** (grille tableur). Cockpit et livrables en HTML/JSON/CSV autonomes.
 Le référentiel provient des **fichiers officiels DINUM** (`data/rgaa-officiel/`), pas d'une reformulation de mémoire.
 
-## Installation
+## Démarrage rapide (interface graphique)
+
+```bash
+npm install
+npx playwright install chromium   # une seule fois
+npm start                         # ouvre le tableau de bord dans votre navigateur
+```
+
+Le tableau de bord (http://127.0.0.1:4321, 100 % local) permet de tout faire à la souris :
+
+0. **⚙️ Paramètres** : clé API Anthropic, modèle IA, seuil de revue humaine, identité de
+   l'auditeur, nombre de pages exploré par défaut — tout est configurable depuis l'interface
+   (stocké dans `config.json`, jamais versionné) ;
+1. Collez l'URL du site → **« Explorer le site »** ;
+2. Validez l'échantillon proposé (cases à cocher) ;
+3. **« Lancer l'audit machine (étapes 2 → 6) »** — suivi en direct + compteur de coût IA ;
+4. Renseignez l'**entité auditée** (raison sociale, contact) — les documents légaux se remplissent ;
+5. Ouvrez le **cockpit de revue humaine**, traitez les cartes, exportez vos réponses ;
+6. Réimportez le fichier : taux et livrables se recalculent automatiquement ;
+7. Téléchargez les livrables.
+
+Sans clé API Claude, cochez « IA simulée » ou laissez l'étape IA se faire sauter proprement
+(les critères concernés basculent en revue humaine).
+
+La ligne de commande ci-dessous reste disponible pour les scripts et l'automatisation.
+
+## Installation (ligne de commande)
 
 ```bash
 npm install
@@ -38,7 +64,23 @@ npx playwright install chromium
 | 3. Jugements IA | `cockpit ia` | Interroge Claude (vision) sur les critères de pertinence ; tout verdict < 90 % de confiance part en revue humaine. |
 | 4. Cockpit humain | `cockpit cockpit` | Génère un HTML interactif : 4 passes (clavier, lecteur d'écran, zoom, revue IA) + vérifications manuelles, cartes de tâches, « Explique-moi ce critère », progression, export JSON. |
 | 5. Consolidation | `cockpit consolidate` | Fusionne verdicts code + IA + humains, calcule le taux officiel, génère la grille tableur (`.xlsx` + `.csv`). |
-| 6. Livrables | `cockpit livrables` | Rapport d'audit, déclaration d'accessibilité réglementaire, plan d'action priorisé, e-mail de restitution. |
+| 6. Livrables | `cockpit livrables` | Génère le jeu complet de livrables (voir ci-dessous). |
+
+## Les livrables générés
+
+1. **Grille d'audit RGAA** (`grille-audit-rgaa.xlsx` + `.csv`) — les 106 critères avec statut,
+   commentaires de l'auditeur, et une feuille « Détail par page » (critères × pages de l'échantillon) ;
+2. **Rapport d'audit** (`rapport-audit.html`) — méthodologie, échantillon, résultats par thématique,
+   non-conformités priorisées avec captures, sélecteurs et recommandations ;
+3. **Taux de conformité** — calculé selon la formule officielle, il détermine l'état du site :
+   totalement conforme (100 %), partiellement conforme (≥ 50 %), non conforme (< 50 %) ;
+4. **Déclaration d'accessibilité** (`declaration-accessibilite.html`) — format réglementaire, à publier
+   avec un lien en pied de page du site ;
+5. **Schéma pluriannuel de mise en accessibilité** (`schema-pluriannuel.html`) — politique sur 3 ans,
+   pré-rempli avec les résultats de l'audit, à faire signer par la direction de l'entité et à publier ;
+6. **Plan d'actions annuel** (`plan-actions-annuel.html`) — déclinaison opérationnelle du schéma :
+   corrections priorisées par sévérité + actions transverses, à publier avec le schéma ;
+7. **E-mail de restitution** (`email-restitution.txt`) — prêt à envoyer au client.
 
 Entre l'étape 4 et la 5, l'auditeur ouvre `cockpit.html`, traite les cartes, exporte ses réponses puis :
 
@@ -85,9 +127,18 @@ node bin/cockpit.js ia
 Variables utiles :
 
 - `ANTHROPIC_API_KEY` — clé API (sinon l'étape est ignorée proprement et les critères concernés passent en revue humaine).
-- `COCKPIT_AI_MODEL` — modèle vision (défaut `claude-sonnet-5`).
+- `COCKPIT_AI_MODEL` — modèle vision (défaut `claude-sonnet-5` ; `claude-haiku-4-5` pour réduire le coût).
 - `COCKPIT_AI_THRESHOLD` — seuil de confiance de bascule vers l'humain (défaut `0.9`).
 - `COCKPIT_AI_MOCK=1` — jugements simulés déterministes (tests hors-ligne, sans clé).
+
+**Compteur de coût.** L'étape 3 affiche en direct le nombre d'appels, les tokens consommés et le
+coût estimé en dollars (barème dans `src/step3-ia/client.js`). Le total est conservé dans
+`audit.json` et affiché dans le tableau de bord. Ordre de grandeur : ~1 à 1,50 $ par audit de
+10 pages avec le modèle par défaut.
+
+**Facturation.** L'API Anthropic est facturée à l'usage via la [console](https://platform.claude.com),
+indépendamment d'un abonnement Claude / Claude Max (qui couvre le chat et Claude Code, pas les
+appels API de cet outil). Quelques euros de crédit API suffisent pour de nombreux audits.
 
 ## Où vivent les données
 

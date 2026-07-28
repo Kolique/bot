@@ -152,7 +152,7 @@ program
     const files = generateDeliverables(project);
     log.ok('Livrables générés dans le dossier livrables/ :');
     for (const [k, f] of Object.entries(files)) log.info(`• ${k} : ${path.relative(process.cwd(), f)}`);
-    log.info('Pensez à renseigner vos coordonnées d\'auditeur dans audit.json (champ « auditor »).');
+    log.info('Auditeur et entité auditée : configurables depuis l\'interface (npm start → ⚙️ Paramètres / Entité auditée).');
   });
 
 // ---------- pipeline complet ----------
@@ -188,6 +188,18 @@ program
     generateDeliverables(project);
     log.ok(`Terminé. Taux ${conso.tauxConformite} %${conso.complet ? '' : ' (provisoire)'}. Dossier : ${path.relative(process.cwd(), project.dir)}`);
     log.info('Ouvrez cockpit.html pour la revue humaine, puis « import » + « consolidate » + « livrables » pour finaliser.');
+  });
+
+// ---------- interface graphique ----------
+program
+  .command('ui')
+  .description('Ouvre l\'interface graphique locale (tableau de bord dans le navigateur)')
+  .option('--port <n>', 'port d\'écoute local', '4321')
+  .option('--no-open', 'ne pas ouvrir le navigateur automatiquement')
+  .action(async (opts) => {
+    const { startUi } = await import('../src/ui/server.js');
+    await startUi({ port: parseInt(opts.port, 10), open: opts.open });
+    // le serveur garde le processus vivant ; Ctrl+C pour quitter
   });
 
 // ---------- statut ----------

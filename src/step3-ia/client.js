@@ -7,8 +7,23 @@
 // par défaut). Un mode mock (COCKPIT_AI_MOCK=1) permet de tester le flux hors-ligne.
 import fs from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
+import { resolveApiKey, resolveModel } from '../config.js';
 
-const MODEL = process.env.COCKPIT_AI_MODEL || 'claude-sonnet-5';
+// Tarifs API en dollars par million de tokens (entrée / sortie), pour le
+// compteur de coût. Mis à jour à la main : vérifier platform.claude.com/pricing.
+export const PRICING_USD_PER_MTOK = {
+  'claude-sonnet-5': { input: 3, output: 15 },
+  'claude-haiku-4-5': { input: 1, output: 5 },
+  'claude-opus-5': { input: 5, output: 25 },
+  mock: { input: 0, output: 0 },
+};
+
+/** Coût estimé en USD d'un appel (0 si le modèle est inconnu du barème). */
+export function estimateCostUSD(model, inputTokens, outputTokens) {
+  const p = PRICING_USD_PER_MTOK[model];
+  if (!p) return 0;
+  return (inputTokens * p.input + outputTokens * p.output) / 1e6;
+}
 
 const VERDICT_TOOL = {
   name: 'verdict_rgaa',
@@ -35,18 +50,23 @@ const VERDICT_TOOL = {
 };
 
 export function aiAvailable() {
-  return !!process.env.ANTHROPIC_API_KEY || process.env.COCKPIT_AI_MOCK === '1';
+  return !!resolveApiKey() || process.env.COCKPIT_AI_MOCK === '1';
 }
 
 export function aiMode() {
   if (process.env.COCKPIT_AI_MOCK === '1') return 'mock';
-  if (process.env.ANTHROPIC_API_KEY) return 'live';
+  if (resolveApiKey()) return 'live';
   return 'absent';
 }
 
 let _client = null;
+let _clientKey = null;
 function client() {
-  if (!_client) _client = new Anthropic();
+  const key = resolveApiKey();
+  if (!_client || _clientKey !== key) {
+    _client = new Anthropic({ apiKey: key });
+    _clientKey = key;
+  }
   return _client;
 }
 
@@ -74,7 +94,7 @@ function mockJudge({ critId, question, snippet }) {
     confiance = 0.7;
     justification = 'Alternative textuelle très courte, pertinence douteuse (simulation).';
   }
-  return { verdict, confiance, justification, model: 'mock' };
+  return { verdict, confiance, justification, model: 'mock', usage: { input: 0, output: 0 } };
 }
 
 /**
@@ -83,6 +103,7 @@ function mockJudge({ critId, question, snippet }) {
  */
 export async function judge(task) {
   if (aiMode() === 'mock') return mockJudge(task);
+  const MODEL = resolveModel();
 
   const content = [];
   if (task.imagePath && fs.existsSync(task.imagePath)) {
@@ -118,5 +139,9 @@ export async function judge(task) {
     confiance: typeof out.confiance === 'number' ? out.confiance : 0.5,
     justification: out.justification || '',
     model: MODEL,
+    usage: {
+      input: (resp.usage && resp.usage.input_tokens) || 0,
+      output: (resp.usage && resp.usage.output_tokens) || 0,
+    },
   };
 }

@@ -4,6 +4,7 @@
 //   - plan d'action priorisé (HTML)
 //   - e-mail de restitution client (texte)
 import path from 'node:path';
+import fs from 'node:fs';
 import { ensureDir, writeText } from '../utils/io.js';
 import { getTopics, VERDICT } from '../referentiel/index.js';
 import { htmlShell, escapeHtml, collectNonConformites, niveauConformite } from './commun.js';
@@ -103,6 +104,14 @@ ${nonConformitesHtml(ncs)}
   return htmlShell({ title: "Rapport d'audit RGAA", meta, body });
 }
 
+/** Nom de l'entité auditée (le client), avec repli explicite à compléter. */
+function entite(meta) {
+  return (meta.client && meta.client.entite) || "[NOM DE L'ENTITÉ — à renseigner dans les paramètres de l'audit]";
+}
+function contactEntite(meta) {
+  return (meta.client && meta.client.contactEmail) || "[E-MAIL DE CONTACT DE L'ENTITÉ]";
+}
+
 function genDeclaration(project, conso) {
   const meta = project.meta();
   const niveau = niveauConformite(conso.tauxConformite);
@@ -111,8 +120,11 @@ function genDeclaration(project, conso) {
   const ech = project.echantillon();
   const pages = ech ? ech.sample.filter((s) => s.inclus).map((s) => `<li class="mono">${escapeHtml(s.url)}</li>`).join('') : '';
   const body = `<h1>Déclaration d'accessibilité</h1>
-<p><strong>${escapeHtml(meta.auditor?.organisme || '[NOM DE L\'ENTITÉ]')}</strong> s'engage à rendre son site internet accessible
+<p><strong>${escapeHtml(entite(meta))}</strong> s'engage à rendre son site internet accessible
 conformément à l'article 47 de la loi n° 2005-102 du 11 février 2005.</p>
+<p>À cette fin, elle met en œuvre la stratégie et les actions décrites dans son
+<strong>schéma pluriannuel de mise en accessibilité</strong> et son <strong>plan d'actions annuel</strong>,
+publiés en ligne.</p>
 <p>Cette déclaration d'accessibilité s'applique à&nbsp;: <strong>${escapeHtml(meta.url)}</strong>.</p>
 
 <h2>État de conformité</h2>
@@ -134,27 +146,103 @@ conformément à l'article 47 de la loi n° 2005-102 du 11 février 2005.</p>
 
 <h2>Retour d'information et contact</h2>
 <p>Si vous n'arrivez pas à accéder à un contenu ou à un service, vous pouvez contacter le responsable du site pour être orienté vers une alternative accessible ou obtenir le contenu sous une autre forme.</p>
-<p>Contact : [ADRESSE E-MAIL / FORMULAIRE DE CONTACT DE L'ENTITÉ].</p>
+<p>Contact : ${escapeHtml(contactEntite(meta))}.</p>
 
 <h2>Voies de recours</h2>
 <p>Si vous constatez un défaut d'accessibilité vous empêchant d'accéder à un contenu ou à une fonctionnalité du site, que vous nous le signalez et que vous ne parvenez pas à obtenir une réponse, vous êtes en droit de faire parvenir vos doléances ou une demande de saisine au Défenseur des droits (formulaire en ligne, permanences, ou courrier gratuit&nbsp;: Défenseur des droits, Libre réponse 71120, 75342 Paris CEDEX 07).</p>`;
   return htmlShell({ title: "Déclaration d'accessibilité", meta, body });
 }
 
-function genPlanAction(project, conso, findings) {
+function genPlanAnnuel(project, conso, findings) {
   const meta = project.meta();
+  const annee = (meta.createdAt || '').slice(0, 4) || '____';
   const ncs = collectNonConformites(conso, findings);
   const rows = ncs.map((nc, i) =>
     `<tr><td>${i + 1}</td><td>${badge(nc.severite)}</td><td>${escapeHtml(nc.id)}</td>
      <td>${escapeHtml(nc.title)}</td><td>${escapeHtml(nc.remediation)}</td>
-     <td>${escapeHtml((nc.pagesNC || []).join(', '))}</td><td>À planifier</td></tr>`
+     <td>${escapeHtml((nc.pagesNC || []).join(', '))}</td><td>[À COMPLÉTER]</td><td>À planifier</td></tr>`
   ).join('');
-  const body = `<h1>Plan d'action de mise en conformité</h1>
-<p><strong>Site :</strong> ${escapeHtml(meta.url)} · <strong>Taux actuel :</strong> ${conso.tauxConformite} %</p>
-<p>Actions classées par ordre de priorité (sévérité décroissante). La colonne « Échéance » est à compléter avec le client.</p>
-<table><thead><tr><th>#</th><th>Sévérité</th><th>Critère</th><th>Problème</th><th>Action corrective</th><th>Pages</th><th>Échéance</th></tr></thead>
-<tbody>${rows || '<tr><td colspan="7">Aucune action requise.</td></tr>'}</tbody></table>`;
-  return htmlShell({ title: "Plan d'action RGAA", meta, body });
+  const transverses = [
+    ["Publier la déclaration d'accessibilité et la rendre accessible depuis le pied de page du site", 'Direction / web'],
+    ['Publier le schéma pluriannuel et le présent plan d\'actions sur le site', 'Direction / web'],
+    ["Désigner un référent accessibilité numérique", 'Direction'],
+    ["Sensibiliser / former les équipes (contenu, design, développement) à l'accessibilité", 'RH / référent'],
+    ["Intégrer des tests d'accessibilité dans le processus de mise en production", 'Équipe technique'],
+    ["Planifier un contre-audit après corrections pour actualiser le taux de conformité", 'Référent'],
+  ].map((a, i) =>
+    `<tr><td>T${i + 1}</td><td><span class="badge b-moyen">Transverse</span></td><td>—</td>
+     <td colspan="2">${escapeHtml(a[0])}</td><td>—</td><td>${escapeHtml(a[1])}</td><td>À planifier</td></tr>`
+  ).join('');
+  const body = `<h1>Plan d'actions annuel ${escapeHtml(annee)} — accessibilité numérique</h1>
+<p><strong>Entité :</strong> ${escapeHtml(entite(meta))} · <strong>Site :</strong> ${escapeHtml(meta.url)} ·
+<strong>Taux de conformité à date :</strong> ${conso.tauxConformite} %</p>
+<p>Ce plan d'actions est la déclinaison opérationnelle, pour l'année ${escapeHtml(annee)}, du schéma pluriannuel
+de mise en accessibilité. Il liste les corrections priorisées par sévérité (issues de l'audit RGAA 4.1.2) et les
+actions transverses. Il doit être publié en ligne avec le schéma pluriannuel. Les colonnes « Responsable » et
+« Échéance » sont à compléter par l'entité.</p>
+<h2>1. Corrections des non-conformités (par priorité)</h2>
+<table><thead><tr><th>#</th><th>Sévérité</th><th>Critère</th><th>Problème</th><th>Action corrective</th><th>Pages</th><th>Responsable</th><th>Échéance</th></tr></thead>
+<tbody>${rows || '<tr><td colspan="8">Aucune non-conformité à corriger.</td></tr>'}</tbody></table>
+<h2>2. Actions transverses</h2>
+<table><thead><tr><th>#</th><th>Type</th><th>Critère</th><th colspan="2">Action</th><th>Pages</th><th>Responsable</th><th>Échéance</th></tr></thead>
+<tbody>${transverses}</tbody></table>`;
+  return htmlShell({ title: `Plan d'actions annuel ${annee}`, meta, body });
+}
+
+function genSchemaPluriannuel(project, conso) {
+  const meta = project.meta();
+  const annee = parseInt((meta.createdAt || '').slice(0, 4), 10) || new Date().getFullYear();
+  const fin = annee + 2;
+  const nomEntite = entite(meta);
+  const body = `<h1>Schéma pluriannuel de mise en accessibilité ${annee}–${fin}</h1>
+<p><em>Document établi en application de l'article 47 de la loi n° 2005-102 du 11 février 2005 et de son décret
+d'application. Durée maximale : trois ans. Il doit être <strong>signé par la direction</strong> de l'entité et
+<strong>publié en ligne</strong>, accompagné du plan d'actions de l'année en cours.</em></p>
+
+<h2>1. Engagement de ${escapeHtml(nomEntite)}</h2>
+<p>${escapeHtml(nomEntite)} s'engage à rendre ses services de communication au public en ligne accessibles,
+conformément au référentiel RGAA 4.1.2. Le présent schéma formalise cette politique pour la période
+${annee}–${fin} : organisation, moyens, actions et calendrier.</p>
+
+<h2>2. Politique d'accessibilité et organisation</h2>
+<ul>
+  <li><strong>Référent accessibilité numérique :</strong> [NOM ET CONTACT DU RÉFÉRENT — à désigner]</li>
+  <li><strong>Ressources humaines et financières affectées :</strong> [À COMPLÉTER — budget, temps alloué, prestataires]</li>
+  <li><strong>Prise en compte dans les projets :</strong> l'accessibilité est intégrée dès la conception (cahiers des
+      charges, recette incluant des tests RGAA, critères d'accessibilité dans les appels d'offres et les achats de
+      solutions numériques).</li>
+  <li><strong>Compétences et formation :</strong> plan de sensibilisation et de formation des équipes concernées
+      (éditorial, design, développement) — [À COMPLÉTER : calendrier].</li>
+  <li><strong>Traitement des retours utilisateurs :</strong> un moyen de contact est proposé dans la déclaration
+      d'accessibilité (${escapeHtml(contactEntite(meta))}) ; les demandes sont traitées sous [DÉLAI À DÉFINIR].</li>
+</ul>
+
+<h2>3. État des lieux</h2>
+<p>Un audit de conformité RGAA 4.1.2 a été réalisé le ${escapeHtml((meta.createdAt || '').slice(0, 10))} sur
+${escapeHtml(meta.url)}. Résultat : <strong>taux de conformité de ${conso.tauxConformite} %</strong>
+(${conso.counts.NC} critère(s) non conforme(s), ${conso.counts.C} conforme(s), ${conso.counts.NA} non applicable(s)).
+Le détail figure dans le rapport d'audit et la grille des 106 critères.</p>
+
+<h2>4. Plans d'actions annuels</h2>
+<ul>
+  <li><strong>Année ${annee} :</strong> correction des non-conformités relevées par l'audit, priorisées par sévérité —
+      voir le <em>plan d'actions annuel ${annee}</em> joint, qui décline opérationnellement le présent schéma.</li>
+  <li><strong>Année ${annee + 1} :</strong> [À COMPLÉTER — ex. contre-audit, extension du périmètre aux autres services
+      en ligne, formation des nouvelles recrues].</li>
+  <li><strong>Année ${fin} :</strong> [À COMPLÉTER — ex. audit de renouvellement, mise à jour de la déclaration].</li>
+</ul>
+<p>Le schéma et le plan d'actions de l'année en cours sont publiés sur le site et révisés chaque année.</p>
+
+<h2>5. Publication</h2>
+<p>Le présent schéma est publié à l'adresse : [URL DE PUBLICATION — à compléter].</p>
+
+<p style="margin-top:2.5rem"><strong>Fait le [DATE], à [LIEU]</strong><br>
+[NOM ET FONCTION DU SIGNATAIRE — direction de ${escapeHtml(nomEntite)}]<br><br>
+Signature : ____________________________</p>
+
+<p><em>Projet de document préparé par l'auditeur à partir des résultats de l'audit ; il doit être complété,
+validé et signé par la direction de l'entité avant publication.</em></p>`;
+  return htmlShell({ title: `Schéma pluriannuel ${annee}–${fin}`, meta, body });
 }
 
 function genEmail(project, conso, findings) {
@@ -176,10 +264,14 @@ POINTS D'ATTENTION PRIORITAIRES (${nbBloquants} non-conformité(s) majeure(s) ou
 ${top || '  • Aucune non-conformité majeure.'}
 
 LIVRABLES JOINTS
-  1. Rapport d'audit complet (rapport-audit.html)
-  2. Déclaration d'accessibilité pré-remplie (declaration-accessibilite.html)
-  3. Plan d'action priorisé (plan-action.html)
-  4. Grille d'audit détaillée des 106 critères (grille-audit-rgaa.xlsx)
+  1. Grille d'audit RGAA — 106 critères évalués page par page, avec commentaires (grille-audit-rgaa.xlsx)
+  2. Rapport d'audit complet — méthodologie, échantillon, non-conformités et recommandations (rapport-audit.html)
+  3. Déclaration d'accessibilité pré-remplie, à publier en pied de page du site (declaration-accessibilite.html)
+  4. Schéma pluriannuel de mise en accessibilité (3 ans), à faire signer par votre direction et à publier (schema-pluriannuel.html)
+  5. Plan d'actions annuel, déclinaison opérationnelle du schéma, à publier avec lui (plan-actions-annuel.html)
+
+Le taux de conformité ci-dessus détermine l'état légal du site : totalement conforme (100 %),
+partiellement conforme (>= 50 %) ou non conforme (< 50 %).
 
 Cet audit a été assisté par des outils automatisés et par intelligence artificielle, puis vérifié, validé et signé par moi-même en tant qu'auditeur. Il constitue une base opposable pour votre mise en conformité.
 
@@ -201,8 +293,11 @@ export function generateDeliverables(project) {
   const files = {};
   files.rapport = writeText(path.join(outDir, 'rapport-audit.html'), genRapport(project, conso, findings));
   files.declaration = writeText(path.join(outDir, 'declaration-accessibilite.html'), genDeclaration(project, conso));
-  files.plan = writeText(path.join(outDir, 'plan-action.html'), genPlanAction(project, conso, findings));
+  files.schema = writeText(path.join(outDir, 'schema-pluriannuel.html'), genSchemaPluriannuel(project, conso));
+  files.plan = writeText(path.join(outDir, 'plan-actions-annuel.html'), genPlanAnnuel(project, conso, findings));
   files.email = writeText(path.join(outDir, 'email-restitution.txt'), genEmail(project, conso, findings));
+  // Nettoie l'ancien nom de fichier (v0) pour éviter un doublon trompeur.
+  try { fs.unlinkSync(path.join(outDir, 'plan-action.html')); } catch { /* absent */ }
 
   project.markStep('6-livrables', { at: new Date().toISOString() });
   return files;
