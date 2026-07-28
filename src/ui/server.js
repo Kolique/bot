@@ -17,6 +17,10 @@ import { consolidate } from '../step5-consolidation/index.js';
 import { exportGrille } from '../step5-consolidation/grille.js';
 import { generateDeliverables } from '../step6-livrables/index.js';
 import { loadConfig, saveConfig, maskedConfig } from '../config.js';
+import {
+  listDocs, getDoc, saveDoc, setStatut, deleteDoc, convertToFacture,
+  renderDocHtml, totals, PRESTATIONS, STATUTS,
+} from '../facturation/index.js';
 import { renderDashboard } from './page.js';
 
 const ANSI_RE = /\x1b\[[0-9;]*m/g;
@@ -181,6 +185,42 @@ async function handle(req, res) {
       const body = await readBody(req);
       saveConfig(body);
       return json(res, 200, maskedConfig());
+    }
+
+    // ---------- Facturation (devis / factures) ----------
+    if (route === 'GET /api/factu') {
+      const docs = listDocs().map((d) => ({ ...d, totaux: totals(d) }));
+      return json(res, 200, { docs, prestations: PRESTATIONS, statuts: STATUTS });
+    }
+    if (route === 'POST /api/factu/save') {
+      const doc = saveDoc(await readBody(req));
+      return json(res, 200, { ok: true, doc });
+    }
+    if (route === 'POST /api/factu/statut') {
+      const { id, statut } = await readBody(req);
+      const doc = setStatut(id, statut);
+      if (!doc) return json(res, 404, { error: 'Document introuvable.' });
+      return json(res, 200, { ok: true, doc });
+    }
+    if (route === 'POST /api/factu/convert') {
+      const { id } = await readBody(req);
+      const facture = convertToFacture(id);
+      return json(res, 200, { ok: true, facture });
+    }
+    if (route === 'POST /api/factu/delete') {
+      const { id } = await readBody(req);
+      if (!deleteDoc(id)) return json(res, 404, { error: 'Document introuvable.' });
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'GET' && url.pathname.startsWith('/factu/')) {
+      const id = decodeURIComponent(url.pathname.replace('/factu/', '')).replace(/\.html$/, '');
+      const doc = getDoc(id);
+      if (!doc) {
+        res.writeHead(404);
+        return res.end('Document introuvable');
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(renderDocHtml(doc));
     }
 
     // Infos de l'entité auditée (le client) — utilisées par les documents légaux.

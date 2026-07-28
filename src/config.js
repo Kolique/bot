@@ -18,6 +18,15 @@ const DEFAULTS = {
   threshold: 0.9,
   maxPages: 40,
   auditeur: { nom: '', organisme: '', email: '', telephone: '' },
+  facturation: {
+    raisonSociale: '',
+    adresse: '',
+    siret: '',
+    tvaMode: 'franchise', // 'franchise' (micro-entreprise, TVA non applicable) | 'assujetti'
+    tvaNumero: '',
+    iban: '',
+    delaiPaiement: 30,
+  },
 };
 
 export function loadConfig() {
@@ -26,6 +35,7 @@ export function loadConfig() {
     ...DEFAULTS,
     ...saved,
     auditeur: { ...DEFAULTS.auditeur, ...(saved.auditeur || {}) },
+    facturation: { ...DEFAULTS.facturation, ...(saved.facturation || {}) },
   };
 }
 
@@ -47,6 +57,16 @@ export function saveConfig(partial) {
     for (const k of ['nom', 'organisme', 'email', 'telephone'])
       if (typeof partial.auditeur[k] === 'string') next.auditeur[k] = partial.auditeur[k].trim();
   }
+  if (partial.facturation && typeof partial.facturation === 'object') {
+    next.facturation = { ...cur.facturation };
+    for (const k of ['raisonSociale', 'adresse', 'siret', 'tvaMode', 'tvaNumero', 'iban'])
+      if (typeof partial.facturation[k] === 'string') next.facturation[k] = partial.facturation[k].trim();
+    if (partial.facturation.delaiPaiement !== undefined) {
+      const d = parseInt(partial.facturation.delaiPaiement, 10);
+      if (!Number.isNaN(d) && d >= 0 && d <= 120) next.facturation.delaiPaiement = d;
+    }
+    if (!['franchise', 'assujetti'].includes(next.facturation.tvaMode)) next.facturation.tvaMode = 'franchise';
+  }
   // Clé API : chaîne non vide = nouvelle clé ; '__CLEAR__' = effacer ; sinon inchangée.
   if (typeof partial.apiKey === 'string') {
     if (partial.apiKey === '__CLEAR__') next.apiKey = '';
@@ -65,6 +85,7 @@ export function maskedConfig() {
     threshold: c.threshold,
     maxPages: c.maxPages,
     auditeur: c.auditeur,
+    facturation: c.facturation,
     hasKey: !!c.apiKey || envKey,
     keyHint: c.apiKey
       ? '…' + c.apiKey.slice(-4)

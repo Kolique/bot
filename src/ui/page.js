@@ -54,6 +54,12 @@ label.chk{font-size:.9rem;user-select:none}
   <div class="sub">Audit d'accessibilité RGAA 4.1.2 assisté par IA · 100 % local</div>
 </header>
 <div class="wrap">
+  <div class="tabs" style="margin-bottom:1rem">
+    <button class="tab" id="tabAudits" aria-selected="true">🔍 Audits</button>
+    <button class="tab" id="tabFactu" aria-selected="false">💶 Facturation</button>
+  </div>
+
+  <div id="viewAudits">
 
   <div class="card" id="cardSettings">
     <h2 style="cursor:pointer" id="settingsToggle">⚙️ Paramètres <span class="muted" id="settingsSummary" style="font-weight:normal;font-size:.85rem"></span></h2>
@@ -150,6 +156,76 @@ label.chk{font-size:.9rem;user-select:none}
     <p style="margin:.8rem 0 .2rem"><strong>3. Livrables :</strong></p>
     <div id="livLinks"></div>
   </div>
+
+  </div><!-- /viewAudits -->
+
+  <div id="viewFactu" class="hidden">
+
+    <div class="card">
+      <h2 style="cursor:pointer" id="emToggle">🏢 Mes informations de facturation <span class="muted" id="emSummary" style="font-weight:normal;font-size:.85rem"></span></h2>
+      <div id="emBody" class="hidden">
+        <div class="row" style="margin-bottom:.6rem">
+          <input type="text" id="emRaison" placeholder="Raison sociale (ex. Rey Marumengan EI)" style="flex:1;min-width:220px;border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+          <input type="text" id="emSiret" placeholder="SIRET" style="min-width:180px;border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+        </div>
+        <textarea id="emAdresse" rows="2" placeholder="Adresse complète (rue, CP, ville)" style="width:100%;border:1px solid var(--bord);border-radius:6px;padding:.5rem;margin-bottom:.6rem"></textarea>
+        <div class="row" style="margin-bottom:.6rem">
+          <label class="chk">Régime TVA
+            <select id="emTvaMode" style="display:block;margin-top:.2rem">
+              <option value="franchise">Franchise en base (micro) — TVA non applicable</option>
+              <option value="assujetti">Assujetti — TVA 20 %</option>
+            </select>
+          </label>
+          <input type="text" id="emTvaNum" placeholder="N° TVA intracom. (si assujetti)" style="min-width:200px;border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+          <input type="text" id="emIban" placeholder="IBAN (affiché sur les factures)" style="min-width:240px;border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+          <label class="chk">Paiement à (jours)
+            <input type="number" id="emDelai" min="0" max="120" style="display:block;width:80px;border:1px solid var(--bord);border-radius:6px;padding:.5rem;margin-top:.2rem">
+          </label>
+        </div>
+        <div class="row"><button class="btn" id="emSave">💾 Enregistrer</button><span class="muted" id="emSaved"></span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Nouveau document</h2>
+      <div class="row" style="margin-bottom:.6rem">
+        <label class="chk">Type
+          <select id="docType" style="display:block;margin-top:.2rem">
+            <option value="devis">Devis</option>
+            <option value="facture">Facture</option>
+          </select>
+        </label>
+        <input type="text" id="docObjet" placeholder="Objet (ex. Audit d'accessibilité RGAA du site exemple.fr)" style="flex:1;min-width:280px;border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+      </div>
+      <div class="row" style="margin-bottom:.6rem">
+        <input type="text" id="fCliNom" placeholder="Client — raison sociale" style="flex:1;min-width:200px;border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+        <input type="email" id="fCliEmail" placeholder="E-mail du client" style="min-width:200px;border:1px solid var(--bord);border-radius:6px;padding:.5rem">
+        <button class="btn ghost" id="fCliFromAudit" title="Reprend l'entité de l'audit courant">↩︎ Reprendre l'entité de l'audit</button>
+      </div>
+      <textarea id="fCliAdresse" rows="2" placeholder="Adresse du client" style="width:100%;border:1px solid var(--bord);border-radius:6px;padding:.5rem;margin-bottom:.6rem"></textarea>
+      <div class="row" style="margin-bottom:.4rem">
+        <strong>Prestations</strong>
+        <select id="presetSel" style="max-width:420px"></select>
+        <button class="btn ghost" id="presetAdd">+ Ajouter</button>
+        <button class="btn ghost" id="ligneAdd">+ Ligne vide</button>
+      </div>
+      <div style="overflow-x:auto"><table id="lignesTable" style="min-width:600px"></table></div>
+      <div class="row" style="margin-top:.6rem;justify-content:flex-end">
+        <strong id="docTotal" style="font-size:1.05rem"></strong>
+      </div>
+      <div class="row" style="margin-top:.4rem">
+        <button class="btn big" id="docCreate">📄 Créer le document</button>
+        <span class="muted" id="docCreated"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Documents émis</h2>
+      <div style="overflow-x:auto"><table id="docsTable" style="min-width:720px"></table></div>
+      <p class="muted" id="docsEmpty" style="margin-bottom:0"></p>
+    </div>
+
+  </div><!-- /viewFactu -->
 
 </div>
 <script>
@@ -330,6 +406,129 @@ $('importFile').onchange=function(){
   const r=new FileReader();
   r.onload=async()=>{ try{ await api('/api/import',JSON.parse(r.result)); this.value=''; refresh(); }catch(e){ alert('Import impossible : '+e.message); } };
   r.readAsText(f);
+};
+
+// ================= Facturation =================
+let FACTU=null, LIGNES=[], emLoaded=false;
+const eur=n=>n.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+
+function switchTab(factu){
+  $('viewAudits').classList.toggle('hidden',factu);
+  $('viewFactu').classList.toggle('hidden',!factu);
+  $('tabAudits').setAttribute('aria-selected',factu?'false':'true');
+  $('tabFactu').setAttribute('aria-selected',factu?'true':'false');
+  if(factu) loadFactu();
+}
+$('tabAudits').onclick=()=>switchTab(false);
+$('tabFactu').onclick=()=>switchTab(true);
+$('emToggle').onclick=()=>$('emBody').classList.toggle('hidden');
+
+function renderEmetteur(){
+  const f=(S.config&&S.config.facturation)||{};
+  const ok=f.raisonSociale&&f.siret;
+  $('emSummary').textContent=ok?('— '+f.raisonSociale+' · SIRET '+f.siret+' · '+(f.tvaMode==='franchise'?'TVA non applicable':'TVA 20 %')):'— à compléter (repris sur chaque devis/facture)';
+  if(!ok) $('emBody').classList.remove('hidden');
+  if(emLoaded) return; emLoaded=true;
+  $('emRaison').value=f.raisonSociale||''; $('emSiret').value=f.siret||'';
+  $('emAdresse').value=f.adresse||''; $('emTvaMode').value=f.tvaMode||'franchise';
+  $('emTvaNum').value=f.tvaNumero||''; $('emIban').value=f.iban||'';
+  $('emDelai').value=f.delaiPaiement!==undefined?f.delaiPaiement:30;
+}
+$('emSave').onclick=async()=>{
+  try{
+    S.config=await api('/api/config',{facturation:{
+      raisonSociale:$('emRaison').value,siret:$('emSiret').value,adresse:$('emAdresse').value,
+      tvaMode:$('emTvaMode').value,tvaNumero:$('emTvaNum').value,iban:$('emIban').value,
+      delaiPaiement:$('emDelai').value,
+    }});
+    $('emSaved').textContent='Enregistré ✓'; setTimeout(()=>{$('emSaved').textContent='';},2500);
+    emLoaded=false; renderEmetteur();
+  }catch(e){ alert(e.message); }
+};
+
+function renderLignes(){
+  const t=$('lignesTable');
+  t.innerHTML='<tr><th>Désignation</th><th style="width:70px">Qté</th><th style="width:110px">PU HT (€)</th><th style="width:110px">Total HT</th><th style="width:40px"></th></tr>'+
+    LIGNES.map((l,i)=>'<tr>'+
+      '<td><input data-li="'+i+'" data-f="designation" value="'+esc(l.designation)+'" style="width:100%;border:1px solid var(--bord);border-radius:4px;padding:.3rem"></td>'+
+      '<td><input data-li="'+i+'" data-f="qte" type="number" min="0" step="0.5" value="'+l.qte+'" style="width:100%;border:1px solid var(--bord);border-radius:4px;padding:.3rem"></td>'+
+      '<td><input data-li="'+i+'" data-f="pu" type="number" min="0" step="10" value="'+l.pu+'" style="width:100%;border:1px solid var(--bord);border-radius:4px;padding:.3rem"></td>'+
+      '<td style="text-align:right">'+eur(l.qte*l.pu)+'</td>'+
+      '<td><button class="btn ghost" data-del="'+i+'" title="Supprimer la ligne">✕</button></td>'+
+    '</tr>').join('');
+  t.querySelectorAll('input[data-li]').forEach(inp=>inp.onchange=()=>{
+    const l=LIGNES[parseInt(inp.dataset.li,10)]; const f=inp.dataset.f;
+    l[f]=f==='designation'?inp.value:(parseFloat(inp.value)||0);
+    renderLignes();
+  });
+  t.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{LIGNES.splice(parseInt(b.dataset.del,10),1);renderLignes();});
+  const ht=LIGNES.reduce((s,l)=>s+l.qte*l.pu,0);
+  const fr=(S.config&&S.config.facturation&&S.config.facturation.tvaMode)!=='assujetti';
+  $('docTotal').textContent='Total HT : '+eur(ht)+(fr?' (TVA non applicable)':' · TTC : '+eur(ht*1.2));
+}
+
+function renderDocs(){
+  const t=$('docsTable'); const docs=(FACTU&&FACTU.docs)||[];
+  $('docsEmpty').textContent=docs.length?'':'Aucun document pour l\\'instant. Créez votre premier devis ci-dessus.';
+  t.innerHTML=docs.length?'<tr><th>N°</th><th>Type</th><th>Date</th><th>Client</th><th style="text-align:right">Total</th><th>Statut</th><th>Actions</th></tr>'+
+    docs.map(d=>{
+      const opts=(FACTU.statuts[d.type]||[]).map(s=>'<option'+(s===d.statut?' selected':'')+'>'+esc(s)+'</option>').join('');
+      return '<tr>'+
+      '<td class="mono">'+esc(d.numero)+'</td>'+
+      '<td>'+(d.type==='devis'?'Devis':'Facture')+'</td>'+
+      '<td>'+esc(d.date)+'</td>'+
+      '<td>'+esc((d.client&&d.client.nom)||'—')+'</td>'+
+      '<td style="text-align:right">'+eur(d.totaux.ttc)+'</td>'+
+      '<td><select data-st="'+esc(d.id)+'">'+opts+'</select></td>'+
+      '<td><a class="oklink" target="_blank" href="/factu/'+esc(d.id)+'.html">Voir / PDF</a>'+
+        (d.type==='devis'?' <button class="btn ghost" data-conv="'+esc(d.id)+'">→ Facture</button>':'')+
+        ' <button class="btn ghost" data-rm="'+esc(d.id)+'" title="Supprimer">🗑</button></td>'+
+      '</tr>';}).join(''):'';
+  t.querySelectorAll('[data-st]').forEach(sel=>sel.onchange=async()=>{
+    try{ await api('/api/factu/statut',{id:sel.dataset.st,statut:sel.value}); loadFactu(); }catch(e){ alert(e.message); }
+  });
+  t.querySelectorAll('[data-conv]').forEach(b=>b.onclick=async()=>{
+    try{ const r=await api('/api/factu/convert',{id:b.dataset.conv}); alert('Facture '+r.facture.numero+' créée à partir du devis.'); loadFactu(); }catch(e){ alert(e.message); }
+  });
+  t.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{
+    if(!confirm('Supprimer ce document ? (attention : la numérotation des factures émises doit rester continue)'))return;
+    try{ await api('/api/factu/delete',{id:b.dataset.rm}); loadFactu(); }catch(e){ alert(e.message); }
+  });
+}
+
+async function loadFactu(){
+  try{
+    FACTU=await api('/api/factu');
+    $('presetSel').innerHTML=FACTU.prestations.map((p,i)=>'<option value="'+i+'">'+esc(p.designation.slice(0,60))+(p.pu?' — '+eur(p.pu):'')+'</option>').join('');
+    renderEmetteur(); renderLignes(); renderDocs();
+  }catch(e){ /* serveur */ }
+}
+$('presetAdd').onclick=()=>{
+  const p=FACTU.prestations[parseInt($('presetSel').value,10)];
+  if(p) LIGNES.push({designation:p.designation,qte:1,pu:p.pu});
+  renderLignes();
+};
+$('ligneAdd').onclick=()=>{LIGNES.push({designation:'',qte:1,pu:0});renderLignes();};
+$('fCliFromAudit').onclick=()=>{
+  if(S.audit&&S.audit.client){
+    $('fCliNom').value=S.audit.client.entite||''; $('fCliEmail').value=S.audit.client.contactEmail||'';
+    if(!$('docObjet').value) $('docObjet').value="Audit d'accessibilité RGAA 4.1.2 — "+S.audit.url;
+  } else alert('Aucun audit en cours.');
+};
+$('docCreate').onclick=async()=>{
+  if(!LIGNES.length){ alert('Ajoutez au moins une prestation.'); return; }
+  if(!$('fCliNom').value.trim()){ alert('Renseignez le client.'); return; }
+  try{
+    const r=await api('/api/factu/save',{
+      type:$('docType').value,
+      objet:$('docObjet').value,
+      client:{nom:$('fCliNom').value,adresse:$('fCliAdresse').value,email:$('fCliEmail').value},
+      lignes:LIGNES,
+      auditSlug:S.audit?S.audit.slug:null,
+    });
+    $('docCreated').innerHTML='Créé ✓ — <a target="_blank" href="/factu/'+esc(r.doc.id)+'.html">'+esc(r.doc.numero)+'</a>';
+    LIGNES=[]; renderLignes(); loadFactu();
+  }catch(e){ alert(e.message); }
 };
 
 async function refresh(){ try{ S=await api('/api/state'); render(); }catch(e){ /* serveur arrêté */ } }

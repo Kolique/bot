@@ -36,6 +36,14 @@ Le tableau de bord (http://127.0.0.1:4321, 100 % local) permet de tout faire à 
 6. Réimportez le fichier : taux et livrables se recalculent automatiquement ;
 7. Téléchargez les livrables.
 
+L'onglet **💶 Facturation** gère les devis et factures : informations d'émetteur
+(SIRET, régime TVA, IBAN, délai de paiement), pré-réglages des offres (pré-audit flash,
+audit complet, correction, monitoring), numérotation automatique continue (DEV-AAAA-NNN /
+FA-AAAA-NNN), conversion devis → facture, suivi des statuts et documents HTML imprimables
+avec les mentions légales françaises (TVA non applicable art. 293 B du CGI en franchise,
+pénalités de retard, indemnité forfaitaire de 40 €…). Données stockées localement dans
+`facturation.json` (jamais versionné).
+
 Sans clé API Claude, cochez « IA simulée » ou laissez l'étape IA se faire sauter proprement
 (les critères concernés basculent en revue humaine).
 
