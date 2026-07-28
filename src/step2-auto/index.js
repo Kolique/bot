@@ -5,8 +5,9 @@ import path from 'node:path';
 import { launchBrowser, openPage } from '../utils/browser.js';
 import { log } from '../utils/io.js';
 import { allCriteria, getCriterion, VERDICT, SOURCE } from '../referentiel/index.js';
-import { criteriaForAxeRule } from '../referentiel/mapping-axe.js';
+import { criteriaForAxeRule, rulesForCriterion } from '../referentiel/mapping-axe.js';
 import { runAxe, domProbe } from './axe-runner.js';
+import { validateHtml } from './w3c.js';
 import { captureHighlighted, captureFull } from './screenshot.js';
 
 const MAX_CAPTURES_PER_CRIT = 3;
@@ -26,12 +27,39 @@ function isApplicable(crit, probe) {
 }
 
 /** Vérifications techniques ponctuelles (critères sans règle axe dédiée). */
-function customAutoCheck(crit, probe) {
+function customAutoCheck(crit, probe, extra) {
   switch (crit.id) {
     case '8.1':
       return probe.doctype.present
         ? { status: VERDICT.C }
         : { status: VERDICT.NC, message: 'Aucun doctype déclaré.' };
+    case '8.2': {
+      // Validation locale (html-validate) des tests officiels du critère :
+      // balisage bien fermé/imbriqué, attributs non dupliqués, IDs uniques.
+      const w3c = extra && extra.w3c;
+      if (!w3c || w3c.errors === null) return null; // validateur indisponible => ND
+      if (w3c.errors.length === 0) {
+        // Sur DOM sérialisé (repli), une absence d'erreur ne prouve pas la
+        // validité du source : le navigateur a pu réparer le balisage => ND.
+        if (w3c.sourceSerialise)
+          return { status: VERDICT.ND, message: 'Source brut inaccessible : validation partielle (DOM sérialisé) sans erreur — à confirmer.' };
+        return { status: VERDICT.C, message: 'Code source validé (html-validate : imbrication, attributs, identifiants).' };
+      }
+      const detail = w3c.errors.slice(0, 5).map((e) => `l.${e.line} ${e.message}`).join(' · ');
+      return {
+        status: VERDICT.NC,
+        message: `${w3c.errors.length} erreur(s) de validité du code source. Ex. : ${detail}`,
+        evidence: w3c.errors.slice(0, 10).map((e) => ({
+          ruleId: 'html-validate:' + e.ruleId,
+          impact: 'moderate',
+          help: e.message,
+          selector: e.selector || `ligne ${e.line}, colonne ${e.column}`,
+          html: '',
+          failureSummary: `Ligne ${e.line} : ${e.message}`,
+          screenshot: null,
+        })),
+      };
+    }
     case '13.1':
       return probe.metaRefresh
         ? { status: VERDICT.ND, message: 'Rafraîchissement/redirection automatique détecté (meta refresh) — à vérifier.' }
@@ -63,7 +91,27 @@ export async function runAutomatedTests(project, { onlyPageIds } = {}) {
         const page = opened.page;
 
         const [axe, probe] = await Promise.all([runAxe(page), domProbe(page)]);
+        // Validation 8.2 sur le code source BRUT (re-téléchargé avec les cookies
+        // de la page) : le DOM sérialisé est déjà « réparé » par le navigateur
+        // et masquerait les balises mal fermées ou attributs dupliqués.
+        const rawHtml = await page
+          .evaluate(async () => {
+            try {
+              const r = await fetch(location.href, { credentials: 'include', cache: 'no-store' });
+              return r.ok ? await r.text() : null;
+            } catch {
+              return null;
+            }
+          })
+          .catch(() => null);
+        const w3c = await validateHtml(rawHtml || (await page.content()));
+        if (!rawHtml) w3c.sourceSerialise = true; // repli : DOM sérialisé (détection partielle)
         await captureFull(page, path.join(pageDir, 'full.png'));
+
+        // Preuves positives : règles axe réellement évaluées avec succès,
+        // et règles sans aucun élément à évaluer sur cette page.
+        const passedRules = new Set(axe.passes.map((r) => r.id));
+        const inapplicableRules = new Set(axe.inapplicable);
 
         // Regroupe violations/incomplets par critère RGAA.
         const violByCrit = {};
@@ -126,21 +174,43 @@ export async function runAutomatedTests(project, { onlyPageIds } = {}) {
             continue;
           }
 
-          const custom = customAutoCheck(crit, probe);
+          const custom = customAutoCheck(crit, probe, { w3c });
           const hasViol = (violByCrit[crit.id] || []).length > 0;
           const hasIncomplete = (incByCrit[crit.id] || []).length > 0;
 
-          if (hasViol) {
+          if (hasViol || (custom && custom.status === VERDICT.NC)) {
             entry.status = VERDICT.NC;
             entry.source = SOURCE.AUTO;
+            // Ne reporter la note/preuve du contrôle spécifique que s'il est
+            // lui-même NC (sinon elle contredirait le verdict, ex. axe NC
+            // pendant que html-validate ne voit rien).
+            if (custom && custom.status === VERDICT.NC) {
+              entry.note = custom.message || null;
+              if (custom.evidence) entry.auto.violations.push(...custom.evidence);
+            }
           } else if (custom) {
             entry.status = custom.status;
-            entry.source = SOURCE.AUTO;
+            entry.source = custom.status === VERDICT.ND ? SOURCE.NONE : SOURCE.AUTO;
             entry.note = custom.message || null;
           } else if (m.autoConform && !hasIncomplete && m.auto) {
-            // Critère purement technique, aucun défaut ni doute détecté => conforme.
-            entry.status = VERDICT.C;
-            entry.source = SOURCE.AUTO;
+            // Critère purement technique. Règle d'honnêteté : on ne conclut
+            // « conforme » que si axe a RÉELLEMENT évalué des éléments (preuve
+            // positive). Si aucune règle n'avait d'élément à tester => non
+            // applicable. Sinon (règle non exécutée) => non déterminé.
+            const rules = rulesForCriterion(crit.id);
+            const evaluated = rules.some((r) => passedRules.has(r));
+            const nothingToTest = rules.length > 0 && rules.every((r) => inapplicableRules.has(r));
+            if (evaluated) {
+              entry.status = VERDICT.C;
+              entry.source = SOURCE.AUTO;
+            } else if (nothingToTest) {
+              entry.status = VERDICT.NA;
+              entry.source = SOURCE.AUTO;
+              entry.note = 'Aucun élément concerné sur cette page (constat automatique).';
+            } else {
+              entry.status = VERDICT.ND;
+              entry.source = SOURCE.NONE;
+            }
           } else {
             // Non tranché par le code : à confier à l'IA et/ou à l'humain.
             entry.status = VERDICT.ND;

@@ -44,8 +44,10 @@ export function consolidate(project) {
       // On accepte une réponse spécifique à la page OU une réponse « portée site ».
       const rkey = `${page.pageId}::${critId}`;
       const skey = `site::${critId}`;
+      // Une réponse « portée site » ne s'applique pas aux pages où le critère
+      // est non applicable ; une réponse spécifique à la page prime toujours.
       const rep = (reponses[rkey] && reponses[rkey].verdict) ? reponses[rkey]
-        : (reponses[skey] && reponses[skey].verdict) ? reponses[skey] : null;
+        : (reponses[skey] && reponses[skey].verdict && status !== VERDICT.NA) ? reponses[skey] : null;
       if (rep) {
         status = rep.verdict;
         source = SOURCE.HUMAN;

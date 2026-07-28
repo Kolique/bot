@@ -123,3 +123,14 @@ export const AXE_TO_RGAA = {
 export function criteriaForAxeRule(ruleId) {
   return AXE_TO_RGAA[ruleId] || [];
 }
+
+// Index inverse : critère RGAA -> règles axe qui le couvrent.
+const RGAA_TO_AXE = {};
+for (const [rule, crits] of Object.entries(AXE_TO_RGAA)) {
+  for (const c of crits) (RGAA_TO_AXE[c] = RGAA_TO_AXE[c] || []).push(rule);
+}
+
+/** Règles axe couvrant un critère RGAA (vide si aucune). */
+export function rulesForCriterion(critId) {
+  return RGAA_TO_AXE[critId] || [];
+}

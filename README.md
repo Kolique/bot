@@ -36,6 +36,14 @@ Le tableau de bord (http://127.0.0.1:4321, 100 % local) permet de tout faire à 
 6. Réimportez le fichier : taux et livrables se recalculent automatiquement ;
 7. Téléchargez les livrables.
 
+L'onglet **💶 Facturation** gère les devis et factures : informations d'émetteur
+(SIRET, régime TVA, IBAN, délai de paiement), pré-réglages des offres (pré-audit flash,
+audit complet, correction, monitoring), numérotation automatique continue (DEV-AAAA-NNN /
+FA-AAAA-NNN), conversion devis → facture, suivi des statuts et documents HTML imprimables
+avec les mentions légales françaises (TVA non applicable art. 293 B du CGI en franchise,
+pénalités de retard, indemnité forfaitaire de 40 €…). Données stockées localement dans
+`facturation.json` (jamais versionné).
+
 Sans clé API Claude, cochez « IA simulée » ou laissez l'étape IA se faire sauter proprement
 (les critères concernés basculent en revue humaine).
 
@@ -81,6 +89,21 @@ npx playwright install chromium
 6. **Plan d'actions annuel** (`plan-actions-annuel.html`) — déclinaison opérationnelle du schéma :
    corrections priorisées par sévérité + actions transverses, à publier avec le schéma ;
 7. **E-mail de restitution** (`email-restitution.txt`) — prêt à envoyer au client.
+
+## Options (séparées de l'audit complet)
+
+- `cockpit correctifs` — **offre « audit + correction »** : correctifs de code générés par IA
+  (avant/après + explication) pour chaque non-conformité, dans un livrable séparé
+  (`correctifs-techniques.html`). À faire relire par un développeur.
+- `cockpit compare [refSlug]` — **contre-audit** : compare l'audit courant à un audit antérieur du
+  même site (corrections constatées, non-conformités restantes, régressions) →
+  `rapport-evolution.html`. C'est la brique du monitoring.
+- `cockpit pdf` — exporte tous les livrables en **PDF A4**.
+
+Ces trois options sont aussi des boutons dans l'interface (carte « Résultats »).
+
+**Raccourcis clavier du cockpit de revue** : `↓`/`↑` naviguer · `C` conforme · `N` non conforme ·
+`A` non applicable (et passage à la carte suivante) · `E` explication du critère.
 
 Entre l'étape 4 et la 5, l'auditeur ouvre `cockpit.html`, traite les cartes, exporte ses réponses puis :
 

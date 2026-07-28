@@ -11,6 +11,9 @@ import { runAiJudgments } from '../src/step3-ia/index.js';
 import { generateCockpit } from '../src/step4-cockpit/index.js';
 import { consolidate } from '../src/step5-consolidation/index.js';
 import { generateDeliverables } from '../src/step6-livrables/index.js';
+import { exportPdf } from '../src/step6-livrables/pdf.js';
+import { generateCorrectifs } from '../src/step7-correctifs/index.js';
+import { compareAudits, comparableAudits } from '../src/compare/index.js';
 import { readJSON } from '../src/utils/io.js';
 import { exportGrille } from '../src/step5-consolidation/grille.js';
 
@@ -188,6 +191,54 @@ program
     generateDeliverables(project);
     log.ok(`Terminé. Taux ${conso.tauxConformite} %${conso.complet ? '' : ' (provisoire)'}. Dossier : ${path.relative(process.cwd(), project.dir)}`);
     log.info('Ouvrez cockpit.html pour la revue humaine, puis « import » + « consolidate » + « livrables » pour finaliser.');
+  });
+
+// ---------- options : correctifs IA, PDF, contre-audit ----------
+program
+  .command('correctifs')
+  .description('OPTION « audit + correction » : génère les correctifs de code par IA (livrable séparé)')
+  .option('--audit <dir>', 'dossier ou slug de l\'audit')
+  .action(async (opts) => {
+    const project = openProject(opts);
+    log.title('Option : correctifs techniques (IA)');
+    const res = await generateCorrectifs(project);
+    if (res.rapport) log.info(`Livrable : ${path.relative(process.cwd(), res.rapport)}`);
+  });
+
+program
+  .command('pdf')
+  .description('Exporte tous les livrables HTML en PDF (A4)')
+  .option('--audit <dir>', 'dossier ou slug de l\'audit')
+  .action(async (opts) => {
+    const project = openProject(opts);
+    log.title('Export PDF des livrables');
+    const files = await exportPdf(project);
+    log.ok(`${files.length} PDF générés dans livrables/.`);
+  });
+
+program
+  .command('compare [refSlug]')
+  .description('Contre-audit : compare cet audit à un audit précédent du même site (rapport d\'évolution)')
+  .option('--audit <dir>', 'dossier ou slug de l\'audit courant (le plus récent)')
+  .action((refSlug, opts) => {
+    const project = openProject(opts);
+    log.title('Contre-audit / rapport d\'évolution');
+    if (!refSlug) {
+      // Référence = l'audit consolidé le plus récent ANTÉRIEUR à l'audit courant.
+      const cur = project.meta().createdAt || '';
+      const cands = comparableAudits(project).filter((c) => String(c.createdAt) < String(cur));
+      if (!cands.length) {
+        log.err('Aucun audit consolidé antérieur pour ce site. Précisez la référence : cockpit compare <slug> --audit <audit-courant>.');
+        process.exit(1);
+      }
+      refSlug = cands[0].slug;
+      log.info(`Référence choisie automatiquement : ${refSlug}`);
+    }
+    const { evolution, rapport } = compareAudits(project, refSlug);
+    const s = evolution.delta > 0 ? '+' : '';
+    log.ok(`Évolution du taux : ${evolution.reference.taux} % → ${evolution.courant.taux} % (${s}${evolution.delta} pt)`);
+    log.info(`Corrigées : ${evolution.corriges.length} · Restantes : ${evolution.restants.length} · Nouvelles : ${evolution.nouveaux.length}${evolution.regressions.length ? ` (dont ${evolution.regressions.length} régression(s) !)` : ''}`);
+    log.info(`Rapport : ${path.relative(process.cwd(), rapport)}`);
   });
 
 // ---------- interface graphique ----------

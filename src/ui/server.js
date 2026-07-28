@@ -16,7 +16,14 @@ import { generateCockpit } from '../step4-cockpit/index.js';
 import { consolidate } from '../step5-consolidation/index.js';
 import { exportGrille } from '../step5-consolidation/grille.js';
 import { generateDeliverables } from '../step6-livrables/index.js';
+import { exportPdf } from '../step6-livrables/pdf.js';
+import { generateCorrectifs } from '../step7-correctifs/index.js';
+import { compareAudits, comparableAudits } from '../compare/index.js';
 import { loadConfig, saveConfig, maskedConfig } from '../config.js';
+import {
+  listDocs, getDoc, saveDoc, setStatut, deleteDoc, convertToFacture,
+  renderDocHtml, totals, PRESTATIONS, STATUTS,
+} from '../facturation/index.js';
 import { renderDashboard } from './page.js';
 
 const ANSI_RE = /\x1b\[[0-9;]*m/g;
@@ -92,6 +99,7 @@ const MIME = {
   '.csv': 'text/csv; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.pdf': 'application/pdf',
 };
 
 /** Sert un fichier d'un dossier d'audit, avec garde anti-traversée. */
@@ -145,6 +153,10 @@ function stateSnapshot() {
       ? { taux: conso.tauxConformite, complet: conso.complet, counts: conso.counts }
       : null,
     livrables: exists(livDir) ? fs.readdirSync(livDir).sort() : [],
+    // Seuls les audits ANTÉRIEURS peuvent servir de référence au contre-audit.
+    comparables: conso
+      ? comparableAudits(p).filter((c) => String(c.createdAt) < String(meta.createdAt))
+      : [],
   };
   return state;
 }
@@ -181,6 +193,42 @@ async function handle(req, res) {
       const body = await readBody(req);
       saveConfig(body);
       return json(res, 200, maskedConfig());
+    }
+
+    // ---------- Facturation (devis / factures) ----------
+    if (route === 'GET /api/factu') {
+      const docs = listDocs().map((d) => ({ ...d, totaux: totals(d) }));
+      return json(res, 200, { docs, prestations: PRESTATIONS, statuts: STATUTS });
+    }
+    if (route === 'POST /api/factu/save') {
+      const doc = saveDoc(await readBody(req));
+      return json(res, 200, { ok: true, doc });
+    }
+    if (route === 'POST /api/factu/statut') {
+      const { id, statut } = await readBody(req);
+      const doc = setStatut(id, statut);
+      if (!doc) return json(res, 404, { error: 'Document introuvable.' });
+      return json(res, 200, { ok: true, doc });
+    }
+    if (route === 'POST /api/factu/convert') {
+      const { id } = await readBody(req);
+      const facture = convertToFacture(id);
+      return json(res, 200, { ok: true, facture });
+    }
+    if (route === 'POST /api/factu/delete') {
+      const { id } = await readBody(req);
+      if (!deleteDoc(id)) return json(res, 404, { error: 'Document introuvable.' });
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'GET' && url.pathname.startsWith('/factu/')) {
+      const id = decodeURIComponent(url.pathname.replace('/factu/', '')).replace(/\.html$/, '');
+      const doc = getDoc(id);
+      if (!doc) {
+        res.writeHead(404);
+        return res.end('Document introuvable');
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(renderDocHtml(doc));
     }
 
     // Infos de l'entité auditée (le client) — utilisées par les documents légaux.
@@ -245,7 +293,7 @@ async function handle(req, res) {
     }
 
     if (route === 'POST /api/step') {
-      const { step, mock } = await readBody(req);
+      const { step, mock, refSlug } = await readBody(req);
       const p = project();
       if (!p) return json(res, 404, { error: "Aucun audit : commencez par l'étape 1." });
 
@@ -276,6 +324,31 @@ async function handle(req, res) {
         livrables: ['Étape 6 — Livrables finaux', async () => {
           generateDeliverables(p);
           console.log('Rapport, déclaration, plan d\'action et e-mail générés.');
+        }],
+        correctifs: ['Option — Correctifs de code (IA)', async () => {
+          const prev = process.env.COCKPIT_AI_MOCK;
+          if (mock) process.env.COCKPIT_AI_MOCK = '1';
+          try {
+            const r = await generateCorrectifs(p);
+            console.log(`${r.fixes} correctif(s) — voir livrables/correctifs-techniques.html`);
+          } finally {
+            if (mock) {
+              if (prev === undefined) delete process.env.COCKPIT_AI_MOCK;
+              else process.env.COCKPIT_AI_MOCK = prev;
+            }
+          }
+        }],
+        pdf: ['Export PDF des livrables', async () => {
+          const files = await exportPdf(p);
+          console.log(`${files.length} PDF générés dans livrables/.`);
+        }],
+        compare: ['Contre-audit — rapport d\'évolution', async () => {
+          if (!refSlug) throw new Error('Audit de référence manquant.');
+          const { evolution } = compareAudits(p, refSlug);
+          const s = evolution.delta > 0 ? '+' : '';
+          console.log(`Taux : ${evolution.reference.taux} % → ${evolution.courant.taux} % (${s}${evolution.delta} pt)`);
+          console.log(`Corrigées : ${evolution.corriges.length} · Restantes : ${evolution.restants.length} · Nouvelles : ${evolution.nouveaux.length}${evolution.regressions.length ? ` (dont ${evolution.regressions.length} régression(s))` : ''}`);
+          console.log('Rapport : livrables/rapport-evolution.html');
         }],
         chain: ['Étapes 2 → 6 enchaînées', async () => {
           const prev = process.env.COCKPIT_AI_MOCK;

@@ -70,7 +70,7 @@ function nonConformitesHtml(ncs) {
       `<li>Page <span class="mono">${escapeHtml(e.pageId)}</span> — ${escapeHtml(e.help || '')}` +
       (e.selector ? `<br>Sélecteur : <code>${escapeHtml(e.selector)}</code>` : '') +
       (e.html ? `<pre>${escapeHtml(e.html)}</pre>` : '') +
-      (e.screenshot ? `<br><img src="${escapeHtml(e.screenshot)}" alt="Capture localisant le défaut" style="max-width:360px;border:1px solid #ccc">` : '') +
+      (e.screenshot ? `<br><img src="../${escapeHtml(e.screenshot)}" alt="Capture localisant le défaut" style="max-width:360px;border:1px solid #ccc">` : '') +
       (e.helpUrl ? `<br><a href="${escapeHtml(e.helpUrl)}">Référence technique</a>` : '') +
       `</li>`
     ).join('');
