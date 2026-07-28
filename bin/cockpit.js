@@ -224,9 +224,11 @@ program
     const project = openProject(opts);
     log.title('Contre-audit / rapport d\'évolution');
     if (!refSlug) {
-      const cands = comparableAudits(project);
+      // Référence = l'audit consolidé le plus récent ANTÉRIEUR à l'audit courant.
+      const cur = project.meta().createdAt || '';
+      const cands = comparableAudits(project).filter((c) => String(c.createdAt) < String(cur));
       if (!cands.length) {
-        log.err('Aucun audit consolidé antérieur pour ce site. Lancez d\'abord un nouvel audit du même site.');
+        log.err('Aucun audit consolidé antérieur pour ce site. Précisez la référence : cockpit compare <slug> --audit <audit-courant>.');
         process.exit(1);
       }
       refSlug = cands[0].slug;

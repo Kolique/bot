@@ -153,7 +153,10 @@ function stateSnapshot() {
       ? { taux: conso.tauxConformite, complet: conso.complet, counts: conso.counts }
       : null,
     livrables: exists(livDir) ? fs.readdirSync(livDir).sort() : [],
-    comparables: conso ? comparableAudits(p) : [],
+    // Seuls les audits ANTÉRIEURS peuvent servir de référence au contre-audit.
+    comparables: conso
+      ? comparableAudits(p).filter((c) => String(c.createdAt) < String(meta.createdAt))
+      : [],
   };
   return state;
 }

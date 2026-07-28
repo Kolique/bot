@@ -124,8 +124,11 @@ champ. Inactifs pendant la saisie d'une note.
 ### Validation du code source (critère 8.2)
 
 Vérifiée automatiquement à l'étape 2 avec html-validate (local) : imbrication des balises,
-attributs dupliqués, identifiants uniques — les tests officiels du critère. Verdict C/NC
-automatique avec les erreurs (ligne + message) en preuve ; ND si le validateur échoue.
+attributs dupliqués, identifiants uniques — les tests officiels du critère. **La validation porte
+sur le code source BRUT** (re-téléchargé avec les cookies de la page), pas sur le DOM sérialisé
+que le navigateur aurait déjà « réparé » ; si le source brut est inaccessible, repli sur le DOM
+avec verdict au plus ND (jamais un « conforme » non prouvé). Verdict C/NC automatique avec les
+erreurs (ligne + message) en preuve.
 
 ### L'interface graphique (`npm start` → http://127.0.0.1:4321)
 
@@ -194,6 +197,9 @@ Recommandation : Sonnet 5 pour l'audit opposable, Haiku possible pour le pré-au
   JSON DINUM, jamais reformulés de mémoire (fiabilité juridique).
 - **Preuve positive pour « Conforme » auto** : une règle axe non exécutée ne vaut pas conformité ;
   aucun élément à tester → NA ; sinon ND → cockpit (corrigé le 2026-07-28).
+- **Validation 8.2 sur le source brut** : le DOM sérialisé est réparé par le navigateur et
+  masquerait les défauts de balisage ; sans source brut, jamais de « conforme » (revue du
+  2026-07-28). Le contre-audit ne propose que des références ANTÉRIEURES à l'audit courant.
 - **Seuil de confiance IA** : verdict < 90 % → revue humaine. La consolidation n'applique JAMAIS
   un verdict IA sous le seuil.
 - **Aucun ND invisible** : tout critère non tranché apparaît dans le cockpit.

@@ -38,8 +38,13 @@ function customAutoCheck(crit, probe, extra) {
       // balisage bien fermé/imbriqué, attributs non dupliqués, IDs uniques.
       const w3c = extra && extra.w3c;
       if (!w3c || w3c.errors === null) return null; // validateur indisponible => ND
-      if (w3c.errors.length === 0)
+      if (w3c.errors.length === 0) {
+        // Sur DOM sérialisé (repli), une absence d'erreur ne prouve pas la
+        // validité du source : le navigateur a pu réparer le balisage => ND.
+        if (w3c.sourceSerialise)
+          return { status: VERDICT.ND, message: 'Source brut inaccessible : validation partielle (DOM sérialisé) sans erreur — à confirmer.' };
         return { status: VERDICT.C, message: 'Code source validé (html-validate : imbrication, attributs, identifiants).' };
+      }
       const detail = w3c.errors.slice(0, 5).map((e) => `l.${e.line} ${e.message}`).join(' · ');
       return {
         status: VERDICT.NC,
@@ -85,11 +90,22 @@ export async function runAutomatedTests(project, { onlyPageIds } = {}) {
         ctx = opened.context;
         const page = opened.page;
 
-        const [axe, probe, w3c] = await Promise.all([
-          runAxe(page),
-          domProbe(page),
-          page.content().then(validateHtml),
-        ]);
+        const [axe, probe] = await Promise.all([runAxe(page), domProbe(page)]);
+        // Validation 8.2 sur le code source BRUT (re-téléchargé avec les cookies
+        // de la page) : le DOM sérialisé est déjà « réparé » par le navigateur
+        // et masquerait les balises mal fermées ou attributs dupliqués.
+        const rawHtml = await page
+          .evaluate(async () => {
+            try {
+              const r = await fetch(location.href, { credentials: 'include', cache: 'no-store' });
+              return r.ok ? await r.text() : null;
+            } catch {
+              return null;
+            }
+          })
+          .catch(() => null);
+        const w3c = await validateHtml(rawHtml || (await page.content()));
+        if (!rawHtml) w3c.sourceSerialise = true; // repli : DOM sérialisé (détection partielle)
         await captureFull(page, path.join(pageDir, 'full.png'));
 
         // Preuves positives : règles axe réellement évaluées avec succès,
@@ -165,7 +181,10 @@ export async function runAutomatedTests(project, { onlyPageIds } = {}) {
           if (hasViol || (custom && custom.status === VERDICT.NC)) {
             entry.status = VERDICT.NC;
             entry.source = SOURCE.AUTO;
-            if (custom) {
+            // Ne reporter la note/preuve du contrôle spécifique que s'il est
+            // lui-même NC (sinon elle contredirait le verdict, ex. axe NC
+            // pendant que html-validate ne voit rien).
+            if (custom && custom.status === VERDICT.NC) {
               entry.note = custom.message || null;
               if (custom.evidence) entry.auto.violations.push(...custom.evidence);
             }
